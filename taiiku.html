@@ -1277,19 +1277,21 @@
   }
 
   function renderResponsesTab(){
-    const tplOptions = state.config.templates.map(t=>`<option value="${t.id}" ${t.id===state.r_templateId?'selected':''}>${esc(t.name)}</option>`).join('');
+    const tplOptions = state.config.templates
+      .filter(t=> state.r_gradeFilter==='all' || t.targetGrade===state.r_gradeFilter)
+      .map(t=>`<option value="${t.id}" ${t.id===state.r_templateId?'selected':''}>${esc(t.name)}</option>`).join('');
     const classOptionsForFilter = state.r_gradeFilter!=='all' ? (state.config.classesByGrade[state.r_gradeFilter]||[]) : [];
     let body = `<div class="card">
       <h2>回答一覧・AI採点</h2>
       <p class="sub">感想の記述を「思考・判断」「主体的に取り組む態度」の観点でAIが下書き採点します（最終判断は先生がご確認ください）</p>
       <div class="row">
-        <select data-act="pick_r_template">
-          <option value="">-- 種目を選択 --</option>
-          ${tplOptions}
-        </select>
         <select data-act="pick_r_grade">
           <option value="all" ${state.r_gradeFilter==='all'?'selected':''}>すべての学年</option>
           ${state.config.grades.map(g=>`<option value="${esc(g)}" ${g===state.r_gradeFilter?'selected':''}>${esc(g)}</option>`).join('')}
+        </select>
+        <select data-act="pick_r_template">
+          <option value="">-- 種目を選択 --</option>
+          ${tplOptions}
         </select>
         <select data-act="pick_r_class" ${state.r_gradeFilter==='all'?'disabled':''}>
           <option value="all">すべてのクラス</option>
@@ -2053,7 +2055,17 @@ ${hasAdvice ? `\n■アドバイスの採点基準（3点満点・厳しさ設�
         }
         render(); break;
       case 'pick_r_grade':
-        state.r_gradeFilter = el.value; state.r_classFilter='all'; render(); break;
+        state.r_gradeFilter = el.value; state.r_classFilter='all';
+        {
+          // 学年を変えたとき、選択中の種目が別学年のものなら選択を解除する
+          const curTpl = state.config.templates.find(t=>t.id===state.r_templateId);
+          if(curTpl && state.r_gradeFilter!=='all' && curTpl.targetGrade!==state.r_gradeFilter){
+            state.r_templateId = null;
+            state.r_responses = [];
+            stopRealtimeResponses();
+          }
+        }
+        render(); break;
       case 'pick_r_class':
         state.r_classFilter = el.value; render(); break;
       case 'grade_one':
