@@ -330,53 +330,9 @@ function initApp(){
     }
     return h+'</div>';
   }
-  // 生徒・教師に見せる「10点満点の内訳と評価基準」
-  function criteriaHtml(s,ev){
+  // 点数のしくみ（生徒・先生 共通。文字少なめ。先生だけ末尾に基準とモードを表示）
+  function criteriaHtml(s,ev,forTeacher){
     var cfg=evalCfg(),M=STRICT[cfg.mode],mu=ev.mu;
-    var skills=SKILLS[stuYear(s)];
-    var offs={};
-    skills.filter(function(sk){return sk.cat==="基本技"&&sk.off>0;}).forEach(function(sk){(offs[sk.off]=offs[sk.off]||[]).push(sk.name);});
-    var offTxt=Object.keys(offs).sort(function(a,b){return b-a;}).map(function(k){return '＋'+k+'cm：'+offs[k].join('・');}).join('／');
-    function card(num,title,max,val,desc,sub,color){
-      return '<div style="flex:1;min-width:170px;border:2px solid '+color+';border-radius:12px;padding:10px 12px;background:#fff">'
-        +'<div style="font-size:13px;font-weight:700;color:'+color+'">'+num+' '+title+'</div>'
-        +'<div style="font-size:28px;font-weight:700;line-height:1.3">'+r1(val)+'<span style="font-size:13px;color:#888;font-weight:400"> / '+max+'点</span></div>'
-        +'<div style="font-size:12px;color:#444;line-height:1.6">'+desc+'</div>'
-        +(sub?'<div style="font-size:11px;color:#888;margin-top:3px">'+sub+'</div>':'')+'</div>';
-    }
-    var hint='';
-    if(ev.todo&&ev.todo.length)hint+='<div style="margin-top:10px;background:#fffbe6;border:1px solid #ffe58f;border-radius:8px;padding:8px 12px;font-size:12px;color:#7a5c00">💡 まだやっていない基本技：<b>'+ev.todo.join('・')+'</b><br>1つ挑戦するごとに、平均すると約0.7点アップします。</div>';
-    if(ev.noK&&ev.noK.length)hint+='<div style="margin-top:6px;background:#fffbe6;border:1px solid #ffe58f;border-radius:8px;padding:8px 12px;font-size:12px;color:#7a5c00">💡 「見た目・着地」をまだ選んでいない技：<b>'+ev.noK.join('・')+'</b></div>';
-    var rows=[[5,mu+30],[4,mu+15],[3,mu],[2,mu-15]].map(function(r){
-      return '<span style="background:#FEF3E8;border:1px solid #f6c89b;border-radius:8px;padding:3px 10px;font-size:12px;white-space:nowrap"><b>'+r[0]+'点</b>　'+r[1]+'cm以上</span>';
-    }).join('')
-      +'<span style="background:#FEF3E8;border:1px solid #f6c89b;border-radius:8px;padding:3px 10px;font-size:12px;white-space:nowrap"><b>1点</b>　それより低い</span>'
-      +'<span style="background:#fef7e0;border:1px solid #f9e0a0;border-radius:8px;padding:3px 10px;font-size:12px;white-space:nowrap"><b>0.5点</b>　乗って降りる</span>'
-      +'<span style="background:#f3f3f3;border:1px solid #ddd;border-radius:8px;padding:3px 10px;font-size:12px;white-space:nowrap"><b>0点</b>　やっていない</span>';
-    return '<div style="background:#fff;border:1px solid #e8d0c0;border-radius:12px;padding:14px;margin-top:10px;color:#333">'
-      +'<div style="font-weight:700;font-size:15px;margin-bottom:8px">📏 評価のしくみ（10点満点 → 10段階）</div>'
-      +'<div style="background:#FEF3E8;border:1px solid #f6c89b;border-radius:8px;padding:8px 12px;font-size:13px;line-height:1.7;margin-bottom:10px">'
-      +'<b>基本技7つ</b>のがんばりを平均して、10点満点で評価します。<br><b>5点 ＝ 全国平均くらい</b>。やっていない技は0点なので、いろいろな技にチャレンジしよう！</div>'
-      +'<div style="display:flex;flex-wrap:wrap;gap:8px">'
-      +card('①','高さ',5,ev.A,'7つの基本技それぞれで、どのくらい高く跳べたか（平均）','やった技：'+ev.hN+' / '+ev.nBasic,'#E67E22')
-      +card('②','見た目・着地',3,ev.B,'きれいに跳んで、ピタッと着地できたか（平均）','選んだ技：'+ev.qN+' / '+ev.nBasic,'#2563eb')
-      +card('③','加点技ボーナス',2,ev.C,'むずかしい4つの技（側方倒立回転・前方倒立回転・頭はね・首はね）に成功すると、1技ごとに0.5点〜','成功した技：'+ev.bonusN+' / 4','#1e6b2e')
-      +'</div>'
-      +'<div style="margin-top:12px;font-size:14px;font-weight:700">① ＋ ② ＋ ③ ＝ <span style="font-size:18px">'+r1(ev.total)+'</span> 点　→　<span style="font-size:18px">'+(ev.level==null?'―':ev.level)+'</span> 段階</div>'
-      +lvChips(ev.level)
-      +hint
-      +'<div style="margin-top:12px;font-size:13px;font-weight:700">① 高さの点（'+s.gender+'・基準 '+ev.base+'cm・'+M.icon+M.label+'モード）</div>'
-      +'<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">'+rows+'</div>'
-      +'<div style="margin-top:6px;font-size:11px;color:#888;line-height:1.7">小さい跳び箱 1〜8段＝'+SMALL_CM[0]+'〜'+SMALL_CM[7]+'cm　／　大きい跳び箱 1〜8段＝'+LARGE_CM[0]+'〜'+LARGE_CM[7]+'cm</div>'
-      +'<div style="margin-top:8px;font-size:11px;color:#888;line-height:1.7">'
-      +'・むずかしい技は、高さにおまけがつきます（'+offTxt+'）。自分で考える技は技の質が4以上で＋10cm。<br>'
-      +'・加点技は、基準の高さ以上で跳べたら＋0.25点、技の質が4以上なら＋0.25点（1技で最大1点、合計2点まで）。<br>'
-      +'・跳び箱の全国平均は公表されていないため、基準の高さは先生が決めた目安です。</div>'
-      +'</div>';
-  }
-  // 生徒用：やさしい言葉で書いた「点数のしくみ」（先生用の詳しい説明は criteriaHtml のまま）
-  function studentCriteriaHtml(s,ev){
-    var mu=ev.mu;
     var skills=SKILLS[stuYear(s)];
     var offs={};
     skills.filter(function(sk){return sk.cat==="基本技"&&sk.off>0;}).forEach(function(sk){(offs[sk.off]=offs[sk.off]||[]).push(sk.name);});
@@ -384,54 +340,42 @@ function initApp(){
     var bonusNames=skills.filter(function(sk){return sk.cat==="加点技";}).map(function(sk){return sk.name;});
     var bonusTotal=bonusNames.length||4;
     function box(color,num,title,max,val,desc,sub){
-      return '<div style="flex:1;min-width:170px;border:2px solid '+color+';border-radius:12px;padding:10px 12px;background:#fff">'
+      return '<div style="flex:1;min-width:150px;border:2px solid '+color+';border-radius:12px;padding:8px 12px;background:#fff">'
         +'<div style="font-size:13px;font-weight:700;color:'+color+'">'+num+' '+title+'</div>'
         +'<div style="font-size:28px;font-weight:700;line-height:1.3">'+r1(val)+'<span style="font-size:13px;color:#888;font-weight:400"> / '+max+'点</span></div>'
-        +'<div style="font-size:13px;color:#444;line-height:1.6">'+desc+'</div>'
-        +'<div style="font-size:12px;color:#888;margin-top:4px">'+sub+'</div></div>';
+        +'<div style="font-size:13px;color:#444">'+desc+'</div>'
+        +'<div style="font-size:12px;color:#888;margin-top:2px">'+sub+'</div></div>';
     }
     function chip(pt,txt,bg,bd){
-      return '<span style="background:'+bg+';border:1px solid '+bd+';border-radius:8px;padding:4px 10px;font-size:13px;white-space:nowrap"><b>'+pt+'</b>　'+txt+'</span>';
+      return '<span style="background:'+bg+';border:1px solid '+bd+';border-radius:8px;padding:3px 10px;font-size:13px;white-space:nowrap"><b>'+pt+'</b>　'+txt+'</span>';
     }
     var hint='';
-    if(ev.todo&&ev.todo.length)hint+='<div style="margin-top:12px;background:#fffbe6;border:1px solid #ffe58f;border-radius:8px;padding:8px 12px;font-size:13px;line-height:1.7;color:#7a5c00">🎯 <b>つぎのチャレンジ</b><br>まだやっていない基本技：<b>'+ev.todo.join('・')+'</b><br>1つやってみるだけで、点が平均で約0.7点アップするよ！</div>';
-    if(ev.noK&&ev.noK.length)hint+='<div style="margin-top:8px;background:#fffbe6;border:1px solid #ffe58f;border-radius:8px;padding:8px 12px;font-size:13px;line-height:1.7;color:#7a5c00">✏️ 「見た目・着地」をまだ選んでいない技：<b>'+ev.noK.join('・')+'</b><br>選ぶと、その分の点が入るよ。</div>';
-    var rows=chip('5点',(mu+30)+'cm以上','#FEF3E8','#f6c89b')
-      +chip('4点',(mu+15)+'cm以上','#FEF3E8','#f6c89b')
-      +chip('3点',mu+'cm以上','#FEF3E8','#f6c89b')
-      +chip('2点',(mu-15)+'cm以上','#FEF3E8','#f6c89b')
-      +chip('1点','それより低い','#FEF3E8','#f6c89b')
-      +chip('0.5点','乗っておりるだけ','#fef7e0','#f9e0a0')
-      +chip('0点','やっていない','#f3f3f3','#ddd');
-    function sec(t){return '<div style="margin-top:16px;font-size:14px;font-weight:700">'+t+'</div>';}
+    if(ev.todo&&ev.todo.length)hint+='<div style="margin-top:10px;background:#fffbe6;border:1px solid #ffe58f;border-radius:8px;padding:7px 12px;font-size:13px;line-height:1.7;color:#7a5c00">🎯 まだやっていない：<b>'+ev.todo.join('・')+'</b>　→　1つで約 <b>+0.7点</b></div>';
+    if(ev.noK&&ev.noK.length)hint+='<div style="margin-top:6px;background:#fffbe6;border:1px solid #ffe58f;border-radius:8px;padding:7px 12px;font-size:13px;line-height:1.7;color:#7a5c00">✏️ 見た目・着地が未選択：<b>'+ev.noK.join('・')+'</b></div>';
+    var o='#FEF3E8',ob='#f6c89b';
+    var rows=chip('5点',(mu+30)+'cm〜',o,ob)+chip('4点',(mu+15)+'cm〜',o,ob)+chip('3点',mu+'cm〜',o,ob)+chip('2点',(mu-15)+'cm〜',o,ob)
+      +chip('1点','それ未満',o,ob)+chip('0.5点','乗っておりる','#fef7e0','#f9e0a0')+chip('0点','やってない','#f3f3f3','#ddd');
     return '<div style="background:#fff;border:1px solid #e8d0c0;border-radius:12px;padding:14px;margin-top:10px;color:#333">'
-      +'<div style="font-weight:700;font-size:15px;margin-bottom:8px">📏 点数のしくみ（10点満点）</div>'
-      +'<div style="background:#FEF3E8;border:1px solid #f6c89b;border-radius:8px;padding:8px 12px;font-size:13px;line-height:1.8;margin-bottom:10px">'
-      +'点数は、<b>① 高さ</b>・<b>② 見た目・着地</b>・<b>③ ボーナス</b>をたして、<b>10点満点</b>で決まります。<br>'
-      +'<b>5点 ＝ 全国のみんなの真ん中くらい</b>。<br>'
-      +'基本技は7つ。<b>やっていない技は0点</b>になるので、いろいろな技にチャレンジするほど点が上がるよ！</div>'
+      +'<div style="font-weight:700;font-size:15px">📏 点数のしくみ（10点満点）</div>'
+      +'<div style="font-size:13px;margin:6px 0 10px;line-height:1.7"><b>5点＝全国平均くらい</b>　／　やっていない技は <b>0点</b>！</div>'
       +'<div style="display:flex;flex-wrap:wrap;gap:8px">'
-      +box('#E67E22','①','高さ',5,ev.A,'どのくらい<b>高い段</b>をとべたか。<br>基本技7つの平均で決まるよ。','やった技：'+ev.hN+' / '+ev.nBasic)
-      +box('#2563eb','②','見た目・着地',3,ev.B,'<b>きれいにとべたか</b>、<b>ピタッと着地</b>できたか。<br>基本技7つの平均で決まるよ。','選んだ技：'+ev.qN+' / '+ev.nBasic)
-      +box('#1e6b2e','③','ボーナス',2,ev.C,'むずかしい技（'+(bonusNames.length?bonusNames.join('・'):'側方倒立回転・前方倒立回転・頭はね・首はね')+'）が<b>できたら</b>、1つにつき0.5点〜もらえるよ。','成功した技：'+ev.bonusN+' / '+bonusTotal)
+      +box('#E67E22','①','高さ',5,ev.A,'高い段をとべた？','やった技 '+ev.hN+' / '+ev.nBasic)
+      +box('#2563eb','②','見た目・着地',3,ev.B,'きれいに着地できた？','選んだ技 '+ev.qN+' / '+ev.nBasic)
+      +box('#1e6b2e','③','ボーナス',2,ev.C,'むずかしい技ができた？','成功 '+ev.bonusN+' / '+bonusTotal)
       +'</div>'
-      +sec('🔢 いまの点数')
-      +'<div style="font-size:14px;margin-top:4px">① ＋ ② ＋ ③ ＝ <b style="font-size:18px">'+r1(ev.total)+'</b> 点　→　<b style="font-size:18px">'+(ev.level==null?'―':ev.level)+'</b> 段階</div>'
-      +'<div style="font-size:12px;color:#888;margin-top:4px">合計点で段階が決まります（オレンジの枠が、いまの自分）。</div>'
+      +'<div style="margin-top:12px;font-size:14px;font-weight:700">① ＋ ② ＋ ③ ＝ <span style="font-size:18px">'+r1(ev.total)+'</span> 点　→　<span style="font-size:18px">'+(ev.level==null?'―':ev.level)+'</span> 段階</div>'
       +lvChips(ev.level)
       +hint
-      +sec('📐 高さの点は、こう決まるよ')
-      +'<div style="font-size:12px;color:#666;margin-top:2px;line-height:1.7">いちばん高くとべた段のcmで、1つの技ごとに点がつきます。</div>'
+      +'<div style="margin-top:12px;font-size:13px;font-weight:700">① 高さの点（いちばん高くとべた段）</div>'
       +'<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">'+rows+'</div>'
-      +'<div style="margin-top:6px;font-size:12px;color:#888;line-height:1.7">小さい跳び箱 1〜8段＝'+SMALL_CM[0]+'〜'+SMALL_CM[7]+'cm　／　大きい跳び箱 1〜8段＝'+LARGE_CM[0]+'〜'+LARGE_CM[7]+'cm</div>'
-      +'<details style="margin-top:14px;border-top:1px dashed #e8d0c0;padding-top:10px">'
-      +'<summary style="cursor:pointer;font-size:13px;font-weight:700;color:#b45309">🔍 もっとくわしく知りたい人はここ</summary>'
-      +'<div style="font-size:13px;color:#444;line-height:1.8;margin-top:8px">'
-      +'<b>▶ むずかしい技は「おまけ」つき</b><br>むずかしい技は、とんだ高さにおまけがつくよ。同じ段でも、高くとんだことにしてもらえます。<br>'+offTxt
-      +'<br>・自分で考えた技は、技の質が4以上なら＋10cm。'
-      +'<br><br><b>▶ ボーナスの点のつき方</b><br>・技ができたら <b>0.5点</b><br>・'+mu+'cm以上の高さでできたら <b>＋0.25点</b><br>・技の質が4以上（とてもきれい）なら <b>＋0.25点</b><br>1つの技で最大1点、ボーナス全部で2点までです。'
-      +'<br><br><b>▶ 5点＝全国平均について</b><br>跳び箱の全国平均は公表されていないので、基準の高さは先生が決めた目安です。'
+      +'<div style="margin-top:6px;font-size:12px;color:#888">小さい跳び箱 1〜8段＝'+SMALL_CM[0]+'〜'+SMALL_CM[7]+'cm　／　大きい跳び箱 1〜8段＝'+LARGE_CM[0]+'〜'+LARGE_CM[7]+'cm</div>'
+      +'<details style="margin-top:12px;border-top:1px dashed #e8d0c0;padding-top:8px">'
+      +'<summary style="cursor:pointer;font-size:13px;font-weight:700;color:#b45309">🔍 くわしく見る</summary>'
+      +'<div style="font-size:13px;color:#444;line-height:1.8;margin-top:6px">'
+      +'<b>▶ むずかしい技は高さにおまけ</b><br>'+offTxt+'<br>・自分で考えた技：質が4以上で＋10cm'
+      +'<br><b>▶ ボーナス</b><br>・成功で <b>0.5点</b>　・'+mu+'cm以上で <b>＋0.25</b>　・質が4以上で <b>＋0.25</b><br>（1技で最大1点、合計2点まで）'
       +'</div></details>'
+      +(forTeacher?'<div style="margin-top:10px;font-size:12px;color:#888;border-top:1px solid #eee;padding-top:6px">🔒 先生だけに表示：'+s.gender+'・基準 '+ev.base+'cm・'+M.icon+M.label+'モード</div>':'')
       +'</div>';
   }
   // 先生用：採点モードと基準の高さの設定
@@ -630,7 +574,7 @@ function initApp(){
       panel+='<div style="background:#FEF3E8;border:1px solid #f6c89b;border-radius:8px;padding:8px 12px;margin-bottom:12px;font-size:12px;color:#b45309">'
         +gTag+' の基準の高さ（全国平均の目安）：'+ev.base+'cm　採点モード：'+MT.icon+' '+MT.label+'　／　全種目で小さい・大きい跳び箱の1〜8段を選べます</div>';
       panel+=skillListHtml('t',skills,sc,sel.gender,S.selId);
-      panel+=criteriaHtml(sel,ev);
+      panel+=criteriaHtml(sel,ev,true);
     }
     panel+='</div>';
 
@@ -912,7 +856,7 @@ function initApp(){
     html+='<div style="background:#FEF3E8;border:1px solid #f6c89b;border-radius:8px;padding:8px 12px;margin-bottom:12px;font-size:12px;color:#b45309">'
       +'やったことのある種目をひらいて、<b>跳べたいちばん高い段</b>（小さい・大きい跳び箱の1〜8段）と<b>見た目・着地</b>を選びましょう。やっていない基本技は0点で数えるので、いろいろな種目にチャレンジしましょう。</div>';
     html+=skillListHtml('s',skills,sc,s.gender,s.id);
-    html+=studentCriteriaHtml(s,ev)+'</div>';
+    html+=criteriaHtml(s,ev,false)+'</div>';
 
     if(S.pwModal){
       html+='<div class="modal-overlay" onclick="if(event.target===this)closePwModal()">'
