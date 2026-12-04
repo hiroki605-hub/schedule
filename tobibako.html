@@ -280,15 +280,16 @@ function initApp(){
     var cfg=evalCfg();
     var base=s.gender==="女子"?cfg.f:cfg.m;
     var mu=base+STRICT[cfg.mode].shift;
-    var bestAdj=null,bestSk=null,bestH=null,qs=[],any=false;
+    var bestAdj=null,bestSk=null,bestH=null,qs=[],any=false,sumA=0,sumB=0,hN=0;
     skills.forEach(function(sk){if(skillDone(sc,sk))any=true;});
     skills.filter(function(sk){return sk.cat==="基本技";}).forEach(function(sk){
       var h=heightOf(sc[sk.id+"_d"]);
-      if(h!=null){var a=h+skillOff(sc,sk);if(bestAdj==null||a>bestAdj){bestAdj=a;bestSk=sk;bestH=h;}}
-      var k=sc[sk.id+"_k"];if(k)qs.push(k.pts);
+      if(h!=null){var a=h+skillOff(sc,sk);hN++;sumA+=clamp(3+(a-mu)/HEIGHT_STEP,1,5);if(bestAdj==null||a>bestAdj){bestAdj=a;bestSk=sk;bestH=h;}}
+      var k=sc[sk.id+"_k"];if(k){qs.push(k.pts);sumB+=k.pts;}
     });
-    var A=bestAdj==null?0:clamp(3+(bestAdj-mu)/HEIGHT_STEP,1,5);
-    var B=qs.length?qs.reduce(function(a,b){return a+b;},0)/qs.length:0;
+    var nBasic=skills.filter(function(sk){return sk.cat==="基本技";}).length||1;
+    var A=sumA/nBasic;   // 基本技の高さ点の平均（やっていない種目は0点）
+    var B=sumB/nBasic;   // 基本技の見た目・着地点の平均（やっていない種目は0点）
     var C=0,bonusN=0;
     skills.filter(function(sk){return sk.cat==="加点技";}).forEach(function(sk){
       var h=heightOf(sc[sk.id+"_d"]),q=qOf(sc,sk);
@@ -302,7 +303,7 @@ function initApp(){
     C=Math.min(2,C);
     var T=A+B+C;
     return {A:A,B:B,C:C,total:T,level:any?clamp(Math.round(T),1,10):null,
-      bestSk:bestSk,bestH:bestH,bestAdj:bestAdj,base:base,mu:mu,mode:cfg.mode,bonusN:bonusN,qN:qs.length};
+      bestSk:bestSk,bestH:bestH,bestAdj:bestAdj,hN:hN,nBasic:nBasic,base:base,mu:mu,mode:cfg.mode,bonusN:bonusN,qN:qs.length};
   }
   function lvStyle(L){
     if(L==null)return"background:#eee;color:#999";
@@ -345,21 +346,21 @@ function initApp(){
       +'<table style="width:100%;border-collapse:collapse;font-size:12px">'
       +'<tr style="background:#faf3ec"><th style="padding:6px 8px;text-align:left;white-space:nowrap">内訳</th><th style="padding:6px 8px;text-align:left">もらえる点のきまり</th><th style="padding:6px 8px;text-align:center;white-space:nowrap">あなた</th></tr>'
       +'<tr><td style="'+td+';white-space:nowrap"><b>① 高さ</b><br><span style="color:#888">最大5点</span></td>'
-      +'<td style="'+td+'">基本技のうち、いちばん高く跳べた1つで決まります。基準の高さ（'+mu+'cm）で3点、15cm上がるごとに+1点。<br>'
+      +'<td style="'+td+'">基本技'+ev.nBasic+'種目それぞれの高さ点（基準の高さ '+mu+'cm で3点、15cm上がるごとに+1点、1〜5点）を出して、'+ev.nBasic+'種目の平均にします。<b>やっていない種目は0点</b>で数えるので、いろいろな種目にチャレンジするほど高くなります。<br>'
       +'<span style="color:#666">5点＝'+(mu+30)+'cm以上／4点＝'+(mu+15)+'cm以上／3点＝'+mu+'cm以上／2点＝'+(mu-15)+'cm以上／1点＝それより低い</span><br>'
       +'<span style="color:#888">難しい技は高さにおまけ（補正）がつきます　'+offTxt+'　／　自分で考える技は技の質が4以上で＋10cm</span></td>'
       +'<td style="'+td+';text-align:center;white-space:nowrap"><b style="font-size:15px">'+r1(ev.A)+'</b>点'
-      +(ev.bestSk?'<div style="font-size:10px;color:#888">'+ev.bestSk.name+'<br>'+ev.bestH+'cm'+(ev.bestAdj!==ev.bestH?'（補正後'+ev.bestAdj+'cm）':'')+'</div>':'')+'</td></tr>'
+      +'<div style="font-size:10px;color:#888">'+ev.hN+'/'+ev.nBasic+'種目</div></td></tr>'
       +'<tr><td style="'+td+';white-space:nowrap"><b>② 見た目・着地</b><br><span style="color:#888">最大3点</span></td>'
-      +'<td style="'+td+'">基本技で入力した「見た目・着地」（1〜3点）の平均です。技をやったら、見た目・着地も選びましょう。</td>'
-      +'<td style="'+td+';text-align:center;white-space:nowrap"><b style="font-size:15px">'+r1(ev.B)+'</b>点'+(ev.qN?'<div style="font-size:10px;color:#888">'+ev.qN+'種目の平均</div>':'')+'</td></tr>'
+      +'<td style="'+td+'">基本技'+ev.nBasic+'種目の「見た目・着地」（1〜3点）の平均です。やっていない種目は0点で数えます。技をやったら、見た目・着地も選びましょう。</td>'
+      +'<td style="'+td+';text-align:center;white-space:nowrap"><b style="font-size:15px">'+r1(ev.B)+'</b>点'+'<div style="font-size:10px;color:#888">'+ev.qN+'/'+ev.nBasic+'種目</div>'+'</td></tr>'
       +'<tr><td style="'+td+';white-space:nowrap"><b>③ 加点技</b><br><span style="color:#888">最大2点</span></td>'
       +'<td style="'+td+'">側方倒立回転跳び・前方倒立回転跳び・頭はね跳び・首はね跳びにチャレンジして成功すると、1技ごとに0.5点。基準の高さ以上で跳べたら+0.25点、技の質が4以上なら+0.25点（1技で最大1点、合計2点まで）。</td>'
       +'<td style="'+td+';text-align:center;white-space:nowrap"><b style="font-size:15px">'+r1(ev.C)+'</b>点'+(ev.bonusN?'<div style="font-size:10px;color:#888">'+ev.bonusN+'技</div>':'')+'</td></tr>'
       +'</table>'
       +'<div style="margin-top:10px;font-weight:700">① ＋ ② ＋ ③ ＝ <span style="font-size:15px">'+r1(ev.total)+'</span> / 10点　→　四捨五入して <span style="font-size:15px">'+(ev.level==null?'―':ev.level)+'</span> 段階</div>'
       +lvChips(ev.level)
-      +'<div style="margin-top:8px;color:#888;font-size:11px">※ 5点が「全国平均くらい」のめやすです。跳び箱の全国平均は公表されていないため、基準の高さは先生が決めた目安です。<br>'
+      +'<div style="margin-top:8px;color:#888;font-size:11px">※ 5点が「全国平均くらい」のめやすです（基本技を全部、基準の高さで跳んで見た目・着地2点なら5点）。跳び箱の全国平均は公表されていないため、基準の高さは先生が決めた目安です。<br>'
       +'小さい跳び箱 1〜8段＝'+SMALL_CM[0]+'〜'+SMALL_CM[7]+'cm　／　大きい跳び箱 1〜8段＝'+LARGE_CM[0]+'〜'+LARGE_CM[7]+'cm</div>'
       +'</div>';
     return h;
@@ -455,7 +456,7 @@ function initApp(){
       +'<h1 style="font-size:22px;font-weight:700;margin-bottom:4px">🏅 跳び箱 採点アプリ</h1>'
       +'<p style="color:#999;font-size:13px;margin-bottom:8px">1・2・3年チェックカード</p>'
       +'<div style="background:#FEF3E8;border:1px solid #f6c89b;border-radius:8px;padding:8px 12px;margin-bottom:1.5rem;font-size:12px;color:#b45309">'
-      +'📐 最終評価は10点満点（高さ5点＋見た目・着地3点＋加点技2点）→ 10段階。やった種目だけ入力すればOK</div>'
+      +'📐 最終評価は10点満点（高さ5点＋見た目・着地3点＋加点技2点）→ 10段階。基本技7種目の平均なので、やっていない種目は0点になります</div>'
       +'<div style="display:flex;flex-direction:column;gap:10px">'
       +mBtn("👤","生徒モード",(isStuLocked()?"🔒 現在ログイン停止中":"自分の評価を自分で入力する（生徒パスワード）"),"goSLogin()")
       +mBtn("📋","教師モード","全生徒の評価を確認・修正する（先生ログイン）","goTLoginOrTeacher()")
@@ -834,7 +835,7 @@ function initApp(){
       +'<div style="font-size:11px;color:#888;margin-top:2px">'+lvText(ev.level)+'　（'+done+'/11種目入力済み）</div>'
       +'</div></div>';
     html+='<div style="background:#FEF3E8;border:1px solid #f6c89b;border-radius:8px;padding:8px 12px;margin-bottom:12px;font-size:12px;color:#b45309">'
-      +'やったことのある種目をひらいて、<b>跳べたいちばん高い段</b>（小さい・大きい跳び箱の1〜8段）と<b>見た目・着地</b>を選びましょう。全部の種目をやらなくてもOKです。</div>';
+      +'やったことのある種目をひらいて、<b>跳べたいちばん高い段</b>（小さい・大きい跳び箱の1〜8段）と<b>見た目・着地</b>を選びましょう。やっていない基本技は0点で数えるので、いろいろな種目にチャレンジしましょう。</div>';
     html+=skillListHtml('s',skills,sc,s.gender,s.id);
     html+=criteriaHtml(s,ev)+'</div>';
 
