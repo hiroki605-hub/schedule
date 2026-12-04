@@ -173,7 +173,7 @@ function initApp(){
     var OFF=[0,5,15,15,15,15,0,0,0,0,0];   // 難しい技ほど高さにおまけ（cm）
     return makeSkillsOld(gr).map(function(o,i){
       var hasQ=(o.l1!=="段数");
-      return {id:o.id,name:o.name,cat:o.cat,l2:o.l2,p2:o.p2,hasQ:hasQ,qL:hasQ?o.l1:null,q:hasQ?o.pm:null,off:OFF[i]||0};
+      return {id:o.id,name:o.name,cat:o.cat,l2:o.l2,p2:o.p2,hasQ:hasQ,qL:hasQ?o.l1:null,q:hasQ?o.pm:null,off:OFF[i]||0,largeOnly:(o.name==="台上前転")};
     });
   }
   var SKILLS={1:makeSkills(1),2:makeSkills(2),3:makeSkills(3)};
@@ -750,7 +750,7 @@ function initApp(){
     var resetBtn=function(part){return '<button onclick="doReset(\''+who+'\',\''+sk.id+'\',\''+part+'\')" style="font-size:11px;color:#888;border-color:#ddd;background:#f5f5f5;padding:4px 10px;margin-top:6px">↺ '+rl+'</button>';};
     var H='<div class="score-section"><span class="section-label sl-dan">高さ：跳べた いちばん高い段を選ぶ'
       +'<span class="'+(gender==="女子"?"tag-f":"tag-m")+'">'+gender+'</span></span>';
-    [["S",SMALL_CM],["L",LARGE_CM]].forEach(function(g){
+    [["S",SMALL_CM],["L",LARGE_CM]].filter(function(g){return !(sk.largeOnly&&g[0]==="S");}).forEach(function(g){
       H+='<div style="font-size:11px;color:#888;margin:6px 0 4px;font-weight:700">'+boxName(g[0])+'</div><div class="dan-grid">';
       g[1].forEach(function(cm,i){
         var dan=i+1,active=!!(d&&d.box===g[0]&&d.dan===dan);
