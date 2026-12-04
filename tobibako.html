@@ -202,7 +202,7 @@ function initApp(){
     var c=attCfg();
     if(pos<=c.p5)return 5;if(pos<=c.p4)return 4;if(pos<=c.p3)return 3;if(pos<=c.p2)return 2;return 1;
   }
-  function allDone(sc,skills){return skills.length>0&&skills.every(function(sk){return skillDone(sc,sk);});}
+  function allDone(sc,skills){var b=skills.filter(function(sk){return sk.cat==="基本技";});return b.length>0&&b.every(function(sk){return skillDone(sc,sk);});}
   function skillGrade(t){if(t>=7)return"A";if(t>=5)return"B";if(t>=3)return"C";return"D";}
   function attemptHistArr(studentId,skillId){
     var h=(DB.history[studentId]||{})[skillId]||{};
@@ -259,14 +259,15 @@ function initApp(){
     if(!m)return null;
     return (m[1]==="小さい"?SMALL_CM:LARGE_CM)[parseInt(m[2],10)-1]||null;
   }
-  function heightOf(d){if(!d)return null;if(d.cm)return d.cm;return legacyCm(d);}
-  function danShort(d){if(d.box&&d.dan)return (d.box==="S"?"小":"大")+d.dan+"段 "+d.cm+"cm";return d.label||"";}
+  function heightOf(d){if(!d)return null;if(d.ride)return 0;if(d.cm)return d.cm;return legacyCm(d);}
+  function isLegacyQ(d){return !!d&&!d.ride&&!d.cm&&!legacyCm(d);}
+  function danShort(d){if(d.ride)return "乗って降りる";if(d.box&&d.dan)return (d.box==="S"?"小":"大")+d.dan+"段 "+d.cm+"cm";return d.label||"";}
   // 技の質（自分で考える技・加点技のみ）。以前「_d」に入っていた質のデータも拾う
   function qOf(sc,sk){
     if(!sk.hasQ)return null;
     if(sc[sk.id+"_q"])return sc[sk.id+"_q"];
     var d=sc[sk.id+"_d"];
-    if(d&&!d.cm&&!legacyCm(d))return d;
+    if(isLegacyQ(d))return d;
     return null;
   }
   function skillDone(sc,sk){return heightOf(sc[sk.id+"_d"])!=null||sc[sk.id+"_k"]!==undefined||qOf(sc,sk)!=null;}
@@ -284,7 +285,7 @@ function initApp(){
     skills.forEach(function(sk){if(skillDone(sc,sk))any=true;});
     skills.filter(function(sk){return sk.cat==="基本技";}).forEach(function(sk){
       var h=heightOf(sc[sk.id+"_d"]);
-      if(h!=null){var a=h+skillOff(sc,sk);hN++;sumA+=clamp(3+(a-mu)/HEIGHT_STEP,1,5);if(bestAdj==null||a>bestAdj){bestAdj=a;bestSk=sk;bestH=h;}}
+      if(h!=null){hN++;if(h===0){sumA+=0.5;}else{var a=h+skillOff(sc,sk);sumA+=clamp(3+(a-mu)/HEIGHT_STEP,1,5);if(bestAdj==null||a>bestAdj){bestAdj=a;bestSk=sk;bestH=h;}}}
       var k=sc[sk.id+"_k"];if(k){qs.push(k.pts);sumB+=k.pts;}
     });
     var nBasic=skills.filter(function(sk){return sk.cat==="基本技";}).length||1;
@@ -346,7 +347,7 @@ function initApp(){
       +'<table style="width:100%;border-collapse:collapse;font-size:12px">'
       +'<tr style="background:#faf3ec"><th style="padding:6px 8px;text-align:left;white-space:nowrap">内訳</th><th style="padding:6px 8px;text-align:left">もらえる点のきまり</th><th style="padding:6px 8px;text-align:center;white-space:nowrap">あなた</th></tr>'
       +'<tr><td style="'+td+';white-space:nowrap"><b>① 高さ</b><br><span style="color:#888">最大5点</span></td>'
-      +'<td style="'+td+'">基本技'+ev.nBasic+'種目それぞれの高さ点（基準の高さ '+mu+'cm で3点、15cm上がるごとに+1点、1〜5点）を出して、'+ev.nBasic+'種目の平均にします。<b>やっていない種目は0点</b>で数えるので、いろいろな種目にチャレンジするほど高くなります。<br>'
+      +'<td style="'+td+'">基本技'+ev.nBasic+'種目それぞれの高さ点（基準の高さ '+mu+'cm で3点、15cm上がるごとに+1点、1〜5点）を出して、'+ev.nBasic+'種目の平均にします。<b>やっていない種目は0点</b>（乗って降りるだけの種目は0.5点）で数えるので、いろいろな種目にチャレンジするほど高くなります。<br>'
       +'<span style="color:#666">5点＝'+(mu+30)+'cm以上／4点＝'+(mu+15)+'cm以上／3点＝'+mu+'cm以上／2点＝'+(mu-15)+'cm以上／1点＝それより低い</span><br>'
       +'<span style="color:#888">難しい技は高さにおまけ（補正）がつきます　'+offTxt+'　／　自分で考える技は技の質が4以上で＋10cm</span></td>'
       +'<td style="'+td+';text-align:center;white-space:nowrap"><b style="font-size:15px">'+r1(ev.A)+'</b>点'
@@ -630,7 +631,7 @@ function initApp(){
         skills.forEach(function(sk){
           var h=heightOf(sc[sk.id+"_d"]);
           var has=skillDone(sc,sk);
-          skillCells+='<td style="text-align:center;padding:4px 6px;font-size:11px;border-right:1px solid #f0ede6;'+(has?'':'color:#ccc')+'">'+(h!=null?h:(has?'○':'―'))+'</td>';
+          skillCells+='<td style="text-align:center;padding:4px 6px;font-size:11px;border-right:1px solid #f0ede6;'+(has?'':'color:#ccc')+'">'+(h!=null?(h===0?'乗降':h):(has?'○':'―'))+'</td>';
         });
         var tAtt=totalAttempts(s.id,skills);
         function num(v,suf){return '<td style="text-align:center;padding:5px 8px;font-size:12px;border-right:1px solid #f0ede6">'+v+(suf?'<span style="font-size:10px;color:#888">'+suf+'</span>':'')+'</td>';}
@@ -675,7 +676,7 @@ function initApp(){
         +'<th style="padding:6px 8px;border-right:1px solid #e0dbd0">性別</th>'
         +skillHeaders
         +th('高さ','5点満点')+th('見た目・着地','3点満点')+th('加点技','2点満点')+th('合計','10点満点')+th('最終評価','10段階')+th('総挑戦回数','')+th('態度点','5段階')
-        +'<th style="padding:6px 8px;text-align:center;white-space:nowrap">全種目挑戦<div style="font-size:9px;font-weight:400;color:#888">1点満点</div></th>'
+        +'<th style="padding:6px 8px;text-align:center;white-space:nowrap">基本技7種目挑戦<div style="font-size:9px;font-weight:400;color:#888">1点満点</div></th>'
         +'</tr></thead>'
         +'<tbody>'+tableRows+'</tbody>'
         +'</table></div>'
@@ -751,6 +752,12 @@ function initApp(){
     var resetBtn=function(part){return '<button onclick="doReset(\''+who+'\',\''+sk.id+'\',\''+part+'\')" style="font-size:11px;color:#888;border-color:#ddd;background:#f5f5f5;padding:4px 10px;margin-top:6px">↺ '+rl+'</button>';};
     var H='<div class="score-section"><span class="section-label sl-dan">高さ：跳べた いちばん高い段を選ぶ'
       +'<span class="'+(gender==="女子"?"tag-f":"tag-m")+'">'+gender+'</span></span>';
+    if(sk.cat==="基本技"){
+      var ra=!!(d&&d.ride);
+      H+='<button class="score-btn sb-k1'+(ra?' active':'')+'" style="margin-top:6px" onclick="doRide(\''+who+'\',\''+sk.id+'\')">'
+        +'<div class="pts-circle" style="background:#fef08a;color:#713f12;font-size:11px">0.5</div>'
+        +'<span style="flex:1;font-size:12px">乗って降りる（跳び越せなかった・高さにかかわらず0.5点）</span>'+(ra?'<span style="color:#E67E22">✔</span>':'')+'</button>';
+    }
     [["S",SMALL_CM],["L",LARGE_CM]].filter(function(g){return !(sk.largeOnly&&g[0]==="S");}).forEach(function(g){
       H+='<div style="font-size:11px;color:#888;margin:6px 0 4px;font-weight:700">'+boxName(g[0])+'</div><div class="dan-grid">';
       g[1].forEach(function(cm,i){
@@ -874,7 +881,7 @@ function initApp(){
     var cfg=evalCfg();
     var headers=["クラス","出席番号","性別"];
     sampleSkills.forEach(function(sk,i){headers.push((i+1)+"."+sk.name+"(高さcm)");headers.push((i+1)+".見た目・着地点");headers.push((i+1)+".挑戦回数");});
-    headers.push("高さ点(5点満点)","見た目・着地点(3点満点)","加点技点(2点満点)","合計(10点満点)","最終評価(10段階)","採点モード","基準の高さ(cm)","総挑戦回数","態度点(挑戦回数・学年内で5段階)","全種目挑戦(1点満点)");
+    headers.push("高さ点(5点満点)","見た目・着地点(3点満点)","加点技点(2点満点)","合計(10点満点)","最終評価(10段階)","採点モード","基準の高さ(cm)","総挑戦回数","態度点(挑戦回数・学年内で5段階)","基本技7種目挑戦(1点満点)");
     var rows=[headers];
     classesToExport.forEach(function(cls){
       // 出席番号順に並べ、欠席などで登録・記録が無い番号は空欄の行にして「飛び」を可視化する
@@ -896,7 +903,7 @@ function initApp(){
           skills.forEach(function(sk){
             var h=heightOf(sc[sk.id+"_d"]);
             var k=sc[sk.id+"_k"];
-            row.push(h!=null?h:"");
+            row.push(h!=null?(h===0?"乗降":h):"");
             row.push(k?k.pts:"");
             row.push(attemptCount(s.id,sk.id));
           });
@@ -1088,7 +1095,7 @@ function initApp(){
       // 以前「_d」に技の質が入っていた種目は、上書きする前に「_q」へ退避する
       if(sk&&sk.hasQ){
         var old=c.sc[skillId+"_d"];
-        if(old&&!old.cm&&!legacyCm(old)&&!c.sc[skillId+"_q"]){c.sc[skillId+"_q"]=old;dbSet('scores/'+c.id+'/'+skillId+'_q',old);}
+        if(isLegacyQ(old)&&!c.sc[skillId+"_q"]){c.sc[skillId+"_q"]=old;dbSet('scores/'+c.id+'/'+skillId+'_q',old);}
       }
       var ph=heightOf(prev);improved=(ph==null)||obj.cm>ph;
     }else{improved=!prev||obj.pts>prev.pts;}
@@ -1108,6 +1115,11 @@ function initApp(){
     if(who==='s'){uiConfirm("【"+label+"】\n\nこの高さで登録しますか？",function(){applyScore(who,skillId,'d',obj);});}
     else applyScore(who,skillId,'d',obj);
   };
+  window.doRide=function(who,skillId){
+    var obj={box:"N",dan:0,cm:0,ride:true,label:"乗って降りる"};
+    if(who==='s'){uiConfirm("【乗って降りる】\n（跳び越せなかった場合）\n\nこの内容で登録しますか？",function(){applyScore(who,skillId,'d',obj);});}
+    else applyScore(who,skillId,'d',obj);
+  };
   window.doScoreBtn=function(who,skillId,part,pts,label){
     var obj={pts:pts,label:label};
     if(who==='s'){uiConfirm("【"+pts+"点】\n"+label+"\n\nこの内容で登録しますか？",function(){applyScore(who,skillId,part,obj);});}
@@ -1118,7 +1130,7 @@ function initApp(){
       var c=scoreCtx(who);
       function del(k){delete c.sc[k];dbRemove('scores/'+c.id+'/'+k);}
       del(skillId+"_"+part);
-      if(part==='q'){var d=c.sc[skillId+"_d"];if(d&&!d.cm&&!legacyCm(d))del(skillId+"_d");}
+      if(part==='q'){var d=c.sc[skillId+"_d"];if(isLegacyQ(d))del(skillId+"_d");}
       render({keepScroll:true});
     });
   };
