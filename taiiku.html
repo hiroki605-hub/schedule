@@ -175,7 +175,7 @@
   .card .sub{color:var(--muted); font-size:12.5px; margin:0 0 14px;}
 
   label.field-label{display:block; font-weight:700; font-size:13px; margin-bottom:6px; color:var(--navy-2);}
-  select, textarea, input[type=text]{
+  select, textarea, input[type=text], input[type=date], input[type=number]{
     width:100%; padding:10px 12px; border-radius:10px; border:1.5px solid var(--line);
     font-family:inherit; font-size:14px; background:#fff; color:var(--text);
   }
@@ -222,6 +222,14 @@
   .score-pill.s2{background:#fbe6dd; color:#b25a2a;}
   .score-pill.s1{background:#fbe3df; color:var(--red);}
   .pending{color:var(--muted); font-style:italic;}
+  .deadline-card{border-color:var(--yellow-deep); background:#FFFBEA;}
+  .deadline-row{display:flex; gap:8px 14px; flex-wrap:wrap; align-items:center; padding:8px 0; border-top:1px dashed var(--line);}
+  .deadline-row:first-of-type{border-top:none;}
+  .deadline-row .dl-name{font-weight:700; flex:1 1 160px;}
+  .deadline-row .dl-date{font-family:'JetBrains Mono',monospace; font-weight:700;}
+  .dl-badge{display:inline-block; padding:2px 10px; border-radius:999px; font-weight:700; font-size:12px; background:#e3f3ea; color:var(--green);}
+  .dl-badge.today{background:#fdf3d6; color:var(--yellow-deep);}
+  .dl-badge.late{background:#fbe3df; color:var(--red);}
 
   /* ===== スマホ幅では表をカード形式に積み替える ===== */
   @media (max-width:700px){
@@ -453,6 +461,77 @@
       }],
       rosters: rosters
     };
+  }
+
+  // ===== 締切・期限点 =====
+  // 締切日の23:59までに送信 → +0.5点 ／ 締切日の翌日以降は「遅れた日数 × 1日あたりの減点」をマイナス
+  const ON_TIME_BONUS = 0.5;
+  const DAY_MS = 86400000;
+  function parseDeadline(tpl){
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((tpl && tpl.deadline) || '');
+    return m ? {y:+m[1], mo:+m[2], d:+m[3]} : null;
+  }
+  function deadlineEnd(tpl){
+    const p = parseDeadline(tpl);
+    return p ? new Date(p.y, p.mo-1, p.d, 23, 59, 59, 999).getTime() : null;
+  }
+  function penaltyPerDay(tpl){
+    const v = parseFloat(tpl && tpl.latePenaltyPerDay);
+    return (isNaN(v) || v<0) ? 0.5 : v;
+  }
+  function round2(n){ return Math.round(n*100)/100; }
+  function lateDays(tpl, t){
+    const end = deadlineEnd(tpl);
+    if(end===null || !t || t<=end) return 0;
+    return Math.ceil((t-end)/DAY_MS);
+  }
+  // 締切が設定されていない種目・送信時刻が無い古い回答は 0 点（影響なし）
+  function calcTimingPoints(tpl, t){
+    const end = deadlineEnd(tpl);
+    if(end===null || !t) return 0;
+    if(t<=end) return ON_TIME_BONUS;
+    return round2(-lateDays(tpl,t) * penaltyPerDay(tpl));
+  }
+  function fmtPts(n){ const r = round2(n); return (r>0?'+':'') + r; }
+  function fmtDeadline(tpl){
+    const p = parseDeadline(tpl);
+    if(!p) return '';
+    return p.y+'年'+p.mo+'月'+p.d+'日（'+'日月火水木金土'[new Date(p.y,p.mo-1,p.d).getDay()]+'）';
+  }
+  function timingMessage(tpl, t){
+    if(!deadlineEnd(tpl)) return '';
+    const pts = calcTimingPoints(tpl, t);
+    return pts>0
+      ? `⏰ 期限内に入力できました！ ${fmtPts(pts)}点`
+      : `⚠ 締切を${lateDays(tpl,t)}日過ぎています（${fmtPts(pts)}点）`;
+  }
+  // 生徒画面の一番上に出す「締切」カード
+  function renderDeadlineBanner(){
+    let list = (state.config.templates||[]).filter(t=>deadlineEnd(t)!==null);
+    if(state.s_templateId) list = list.filter(t=>t.id===state.s_templateId);
+    else if(state.s_grade) list = list.filter(t=>t.targetGrade===state.s_grade);
+    if(!list.length) return '';
+    list.sort((a,b)=>deadlineEnd(a)-deadlineEnd(b));
+    const now = Date.now();
+    const today0 = new Date(); today0.setHours(0,0,0,0);
+    const showGrade = !state.s_grade;
+    return `<div class="card deadline-card">
+      <h2>📅 入力の締切</h2>
+      <p class="sub">締切までに入力すると <strong>＋${ON_TIME_BONUS}点</strong>。締切を過ぎると、日がたつごとに点数が下がっていきます。</p>
+      ${list.map(t=>{
+        const p = parseDeadline(t);
+        const left = Math.round((new Date(p.y,p.mo-1,p.d).getTime() - today0.getTime())/DAY_MS);
+        let badge;
+        if(now>deadlineEnd(t)) badge = `<span class="dl-badge late">締切${lateDays(t,now)}日超過（いま入力すると ${fmtPts(calcTimingPoints(t,now))}点）</span>`;
+        else if(left===0) badge = `<span class="dl-badge today">今日が締切！（${fmtPts(ON_TIME_BONUS)}点）</span>`;
+        else badge = `<span class="dl-badge">あと${left}日（${fmtPts(ON_TIME_BONUS)}点）</span>`;
+        return `<div class="deadline-row">
+          <div class="dl-name">${esc(t.name)}${showGrade ? ' <span class="hint">['+esc(t.targetGrade)+']</span>' : ''}</div>
+          <div class="dl-date">${esc(fmtDeadline(t))}まで</div>
+          ${badge}
+        </div>`;
+      }).join('')}
+    </div>`;
   }
 
   function defaultSecure(){
@@ -827,13 +906,14 @@
       return `
         <div class="card done-screen">
           <div class="stamp">送信完了</div>
+          ${state.s_lastTiming ? `<p style="font-weight:700; font-size:15px; margin:0 0 10px;">${esc(state.s_lastTiming)}</p>` : ''}
           <p style="color:var(--muted);">回答ありがとうございました。この画面はもう閉じて大丈夫です。</p>
           <button class="btn ghost" data-act="s_reset_next">別の記録でもう一度回答する</button>
         </div>
       `;
     }
 
-    let html = `<div class="card">
+    let html = renderDeadlineBanner() + `<div class="card">
       <h2>① 学年を選ぶ</h2>
       <select data-act="s_pick_grade">
         <option value="">-- 選択 --</option>
@@ -999,6 +1079,7 @@
         if(!state.s_answered) state.s_answered = {};
         state.s_answered[k] = true; state.s_answeredFor = tpl.id;
       }catch(e){}
+      state.s_lastTiming = timingMessage(tpl, resp.submittedAt);
       state.s_submitting = false;
       state.s_done = true;
       render();
@@ -1075,6 +1156,7 @@
     state.s_ratings = {};
     state.s_reflections = {};
     state.s_advices = [];
+    state.s_lastTiming = '';
     state.s_done = false;
     render();
   }
@@ -1107,7 +1189,9 @@
       reflections:[{id:uid(),label:'',hint:''}],
       aiRubric: DEFAULT_AI_RUBRIC,
       gradingLevel: 'normal',
-      hasAdviceField: false
+      hasAdviceField: false,
+      deadline: '',
+      latePenaltyPerDay: 0.5
     };
   }
 
@@ -1170,6 +1254,19 @@
         </div>
         <p class="hint" style="margin:6px 0 20px;">生徒が自分のクラス名簿からアドバイスをくれた人を選んで内容を記入できるようになります。先生の「回答・AI採点」画面で、アドバイスを送った生徒への加点集計が見られます。</p>
 
+        <label class="field-label">入力の締切（生徒画面の一番上に表示されます）</label>
+        <div class="row" style="align-items:flex-end; margin-bottom:6px;">
+          <div>
+            <input type="date" data-act="edit_deadline" value="${esc(t.deadline||'')}">
+          </div>
+          <div>
+            <label class="field-label" style="font-weight:500;">締切後の減点（1日ごと）</label>
+            <input type="number" step="0.1" min="0" data-act="edit_penalty" value="${esc(t.latePenaltyPerDay===undefined?0.5:t.latePenaltyPerDay)}">
+          </div>
+          <button class="btn ghost sm" data-act="clear_deadline" style="flex:none;">締切なしにする</button>
+        </div>
+        <p class="hint" style="margin:0 0 20px;">締切日の23:59までに送信できた生徒は＋${ON_TIME_BONUS}点。翌日以降は1日遅れるごとに上の点数ずつ減点され、下限はありません。未設定なら期限点は付きません。</p>
+
         <label class="field-label">AI採点の厳しさ</label>
         ${renderLevelButtons(getGradingLevel(t), 'set_level_edit')}
         <div style="height:18px;"></div>
@@ -1206,7 +1303,7 @@
           <div class="tpl-item">
             <div>
               <div class="name">${esc(t.name)||'（名称未設定）'} <span class="hint" style="font-weight:700;">［${esc(t.targetGrade)}］</span></div>
-              <div class="meta">態度${t.ratingGroups[0].items.length}項目・判断${t.ratingGroups[1].items.length}項目・感想${t.reflections.length}問</div>
+              <div class="meta">態度${t.ratingGroups[0].items.length}項目・判断${t.ratingGroups[1].items.length}項目・感想${t.reflections.length}問${t.deadline ? '・締切 '+esc(t.deadline) : ''}</div>
             </div>
             <div class="row" style="flex:none; gap:6px;">
               <button class="btn ghost sm" data-act="edit_tpl" data-id="${t.id}">編集</button>
@@ -1356,7 +1453,8 @@
           <th>感想（抜粋）</th>
           <th>AI採点（${maxAi}点満点）</th>
           <th>文字数B（${maxBonus}点満点）</th>
-          <th>合計（${maxTotal}点満点）</th>
+          <th>期限点</th>
+          <th>合計（${maxTotal}点満点＋期限点）</th>
           <th></th>
         </tr></thead>
         <tbody>
@@ -1370,7 +1468,8 @@
             <td data-label="感想（抜粋）" style="max-width:140px;" title="${esc(Object.values(r.reflections)[0]||'')}">${esc(Object.values(r.reflections)[0]||'').slice(0,15)}…</td>
             <td data-label="AI採点（${maxAi}点満点）">${r.aiScore ? `<span class="mono">${r.aiScore.ai} / ${maxAi}</span>${(r.aiScore.level||'normal')!==curLevel ? `<div class="hint">※「${esc(GRADING_LEVELS[r.aiScore.level||'normal'].label.replace(/^\S+\s/,''))}」で採点</div>` : ''}` : '<span class="pending">未採点</span>'}</td>
             <td class="mono" data-label="文字数B（${maxBonus}点満点）">${r.aiScore ? `${r.aiScore.bonus} / ${maxBonus}` : '-'}</td>
-            <td data-label="合計（${maxTotal}点満点）">${renderScoreCell(r, maxTotal)}</td>
+            <td class="mono" data-label="期限点">${renderTimingCell(tpl, r)}</td>
+            <td data-label="合計（${maxTotal}点満点＋期限点）">${renderScoreCell(r, maxTotal, tpl)}</td>
             <td class="mcell-actions" data-label="操作" style="white-space:nowrap;">
               <span>
               ${state.r_grading[r.id] ? '<span class="pending">採点中…</span>' :
@@ -1379,7 +1478,7 @@
               </span>
             </td>
           </tr>
-        `).join('') || `<tr><td colspan="13" class="mcell-empty empty">回答がまだありません</td></tr>`}
+        `).join('') || `<tr><td colspan="14" class="mcell-empty empty">回答がまだありません</td></tr>`}
         </tbody>
       </table>
       </div>
@@ -1500,17 +1599,26 @@
     URL.revokeObjectURL(url);
   }
 
-  function renderScoreCell(r, maxTotal){
+  function renderTimingCell(tpl, r){
+    if(!deadlineEnd(tpl)) return '-';
+    const pts = calcTimingPoints(tpl, r.submittedAt);
+    const late = lateDays(tpl, r.submittedAt);
+    const color = pts>0 ? 'var(--green)' : (pts<0 ? 'var(--red)' : 'inherit');
+    return `<span style="color:${color}; font-weight:700;">${fmtPts(pts)}</span>${late>0 ? `<div class="hint">${late}日遅れ</div>` : ''}`;
+  }
+  function renderScoreCell(r, maxTotal, tpl){
     if(!r.aiScore) return '<span class="pending">未採点</span>';
     const n = (r.aiScore.aiPerItem||[1]).length || 1;
     const max = maxTotal || (n*9);
-    const pct = max>0 ? r.aiScore.total/max : 0;
+    const timing = tpl ? calcTimingPoints(tpl, r.submittedAt) : 0;
+    const total = round2(r.aiScore.total + timing);
+    const pct = max>0 ? total/max : 0;
     let cls = 's1';
     if(pct>=0.8) cls='s5';
     else if(pct>=0.65) cls='s4';
     else if(pct>=0.45) cls='s3';
     else if(pct>=0.25) cls='s2';
-    return `<span class="score-pill ${cls}">${r.aiScore.total} / ${max}</span>`;
+    return `<span class="score-pill ${cls}">${total} / ${max}</span>`;
   }
 
   // ---------- AI grading via Gemini ----------
@@ -1749,7 +1857,7 @@ ${hasAdvice ? `\n■アドバイスの採点基準（3点満点・厳しさ設�
     if(!tpl) return;
     const taidoIds = tpl.ratingGroups[0].items.map(i=>i.id);
     const shikouIds = tpl.ratingGroups[1].items.map(i=>i.id);
-    const headers = ['学年','クラス','出席番号','主体的に取り組む態度(合計)','思考・判断(合計)','感想AI採点(内容)','文字数加点','総合計'];
+    const headers = ['学年','クラス','出席番号','主体的に取り組む態度(合計)','思考・判断(合計)','感想AI採点(内容)','文字数加点','期限点','総合計(期限点込み)'];
     const lines = [headers.join(',')];
 
     // このテンプレートの対象学年の中で、今絞り込んでいるクラス（未指定なら全クラス）を対象にする
@@ -1773,11 +1881,12 @@ ${hasAdvice ? `\n■アドバイスの採点基準（3点満点・厳しさ設�
             taidoTotal, shikouTotal,
             r.aiScore?r.aiScore.ai:'',
             r.aiScore?r.aiScore.bonus:'',
-            r.aiScore?r.aiScore.total:'',
+            deadlineEnd(tpl)!==null ? calcTimingPoints(tpl, r.submittedAt) : '',
+            r.aiScore?round2(r.aiScore.total + calcTimingPoints(tpl, r.submittedAt)):'',
           ].join(','));
         } else {
           // 回答が無い出席番号：他の列は空欄のまま行だけ作る（欠席などで抜けているのが分かるように）
-          lines.push([grade, cls, num, '', '', '', '', ''].join(','));
+          lines.push([grade, cls, num, '', '', '', '', '', ''].join(','));
         }
       });
     });
@@ -1821,6 +1930,8 @@ ${hasAdvice ? `\n■アドバイスの採点基準（3点満点・厳しさ設�
     else if(act==='edit_ref_label') t.reflections[idx].label = el.value;
     else if(act==='edit_ref_hint') t.reflections[idx].hint = el.value;
     else if(act==='edit_rubric') t.aiRubric = el.value;
+    else if(act==='edit_deadline') t.deadline = el.value;
+    else if(act==='edit_penalty') t.latePenaltyPerDay = el.value===''? 0.5 : parseFloat(el.value);
   }
 
   async function handleAction(act, el){
@@ -1971,6 +2082,8 @@ ${hasAdvice ? `\n■アドバイスの採点基準（3点満点・厳しさ設�
         render();
         break;
       }
+      case 'clear_deadline':
+        state.editingTemplate.deadline = ''; render(); break;
       case 'cancel_edit':
         state.editingTemplate = null; render(); break;
 
