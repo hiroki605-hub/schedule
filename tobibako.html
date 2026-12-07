@@ -81,6 +81,7 @@ textarea{resize:vertical;line-height:1.6}
 <body>
 <div id="syncBar">🔄 Firebase に接続中...</div>
 <div id="app"><div style="text-align:center;padding:3rem;color:#888">読み込み中...</div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <script>
 window.addEventListener('load',function(){
   var s1=document.createElement('script');
@@ -691,7 +692,7 @@ function initApp(){
         +'<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">'
         +'<h3 style="font-size:16px;font-weight:700">📊 最終評価一覧（10段階）</h3>'
         +'<div style="display:flex;gap:8px;align-items:center">'
-        +'<button onclick="downloadCSV()" style="background:#1e6b2e;color:#fff;border-color:#1e6b2e;border-radius:8px;padding:6px 14px;font-size:12px;font-weight:700;cursor:pointer">⬇ CSVダウンロード</button>'
+        +'<button onclick="downloadCSV()" style="background:#1e6b2e;color:#fff;border-color:#1e6b2e;border-radius:8px;padding:6px 14px;font-size:12px;font-weight:700;cursor:pointer">⬇ Excelダウンロード（色つき）</button>'
         +'<button class="btn-icon" onclick="closeRankingModal()">✕</button>'
         +'</div></div>'
         +'<div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap">'
@@ -919,6 +920,59 @@ function initApp(){
   }
 
   // ─── アクション ───
+  // ─── 色つきExcel出力 ───
+  function saveColorXlsx(headers,rows){
+    var wb=new ExcelJS.Workbook();
+    var ws=wb.addWorksheet("跳び箱評価",{views:[{state:"frozen",xSplit:3,ySplit:1}]});
+    var W=[11,9,7,10,12,10,10,10,10,9,13,34,9,12];
+    var HC=["6B7280","6B7280","6B7280","E67E22","2563EB","1E6B2E","7C2D12","14532D","1A56C4","1A56C4","1A56C4","B45309","9CA3AF","9CA3AF"];   // 見出しの色
+    var TC=[null,null,null,"FEF3E8","E8F0FE","E6F4EA","FFF1E0",null,null,null,null,"FFFBE6",null,null];   // 数字セルのうす色
+    var thin={style:"thin",color:{argb:"FFD9D9D9"}},bd={top:thin,left:thin,bottom:thin,right:thin};
+    ws.columns=W.map(function(w){return {width:w};});
+    var hr=ws.addRow(headers.map(function(h){return h.replace("(","\n(");}));
+    hr.height=44;
+    hr.eachCell(function(c,i){
+      c.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF"+HC[i-1]}};
+      c.font={bold:true,color:{argb:"FFFFFFFF"},size:11};
+      c.alignment={horizontal:"center",vertical:"middle",wrapText:true};
+      c.border=bd;
+    });
+    function lvColor(L){
+      if(L>=9)return ["14532D","FFFFFF"];if(L>=7)return ["C8E6C9","1E6B2E"];if(L>=5)return ["D6E4FF","1A56C4"];
+      if(L>=3)return ["FFF3C4","8A6000"];return ["FAD4D0","A50E0E"];
+    }
+    var prevCls=null;
+    rows.slice(1).forEach(function(r){
+      var row=ws.addRow(r),blank=(r[2]===""&&r[3]==="");
+      var newCls=(r[0]!==prevCls&&prevCls!==null);prevCls=r[0];
+      row.height=22;
+      row.eachCell({includeEmpty:true},function(c,i){
+        if(i>headers.length)return;
+        c.border=bd;
+        if(newCls)c.border={top:{style:"medium",color:{argb:"FF9CA3AF"}},left:thin,bottom:thin,right:thin};
+        c.alignment={horizontal:i===12?"left":"center",vertical:"middle",wrapText:i===12};
+        if(blank){c.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFF3F4F6"}};c.font={color:{argb:"FF9CA3AF"}};return;}
+        if(TC[i-1])c.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF"+TC[i-1]}};
+        if(i>=4&&i<=7&&typeof c.value==="number")c.numFmt="0.0";
+        if(i===7)c.font={bold:true,size:12};
+        if(i===8&&typeof c.value==="number"){
+          var lc=lvColor(c.value);
+          c.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF"+lc[0]}};
+          c.font={bold:true,size:13,color:{argb:"FF"+lc[1]}};
+        }
+        if(i===3){c.font={bold:true,color:{argb:r[2]==="女子"?"FFBE185D":"FF1D4ED8"}};}
+        if(i===11&&c.value===1)c.font={bold:true,color:{argb:"FF1E6B2E"}};
+        if(i===11&&c.value===0)c.font={color:{argb:"FFBBBBBB"}};
+      });
+    });
+    ws.autoFilter={from:{row:1,column:1},to:{row:1,column:headers.length}};
+    wb.xlsx.writeBuffer().then(function(buf){
+      var blob=new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+      var url=URL.createObjectURL(blob),a=document.createElement("a");
+      a.href=url;a.download="跳び箱評価_"+(S.rankingFilterCls==="all"?"全クラス":S.rankingFilterCls)+".xlsx";
+      document.body.appendChild(a);a.click();document.body.removeChild(a);URL.revokeObjectURL(url);
+    });
+  }
   window.downloadCSV=function(){
     var students=getStudents();
     var classesToExport=S.rankingFilterCls==="all"?uniq(students.map(function(s){return s.cls;})):[S.rankingFilterCls];
@@ -957,6 +1011,10 @@ function initApp(){
         }
       }
     });
+    // ExcelJSが読み込めていれば、色つきのExcelファイル（.xlsx）で出力する。読み込めないときは下のCSVにする
+    if(window.ExcelJS){
+      try{saveColorXlsx(headers,rows);return;}catch(e){console.error(e);}
+    }
     // CSV文字列生成
     var csv="\uFEFF"+rows.map(function(row){
       return row.map(function(cell){
