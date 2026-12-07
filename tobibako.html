@@ -33,7 +33,10 @@ textarea{resize:vertical;line-height:1.6}
 .sl-kata{background:#e8f0fe;color:#1a56c4;border:1px solid #c5d8fd}
 .score-btn{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:8px;margin-bottom:5px;text-align:left;width:100%;transition:all .15s}
 .score-btn:hover{opacity:.85}
-.score-btn.active{outline:2.5px solid #E67E22;outline-offset:1px}
+.score-btn.active{outline:4px solid #E67E22;outline-offset:2px;box-shadow:0 4px 14px rgba(230,126,34,.55);transform:scale(1.03);position:relative;z-index:2;font-weight:700}
+.sel-wrap.has-sel .score-btn:not(.active){opacity:.35;filter:grayscale(.5)}
+.sel-wrap.has-sel .score-btn:not(.active):hover{opacity:.8}
+.sel-badge{background:#E67E22;color:#fff;font-size:12px;font-weight:700;padding:3px 10px;border-radius:12px;white-space:nowrap}
 .sb-m5{background:#1e3a8a;border-color:#1e40af;color:#fff}
 .sb-m4{background:#1d4ed8;border-color:#2563eb;color:#fff}
 .sb-m3{background:#3b82f6;border-color:#60a5fa;color:#fff}
@@ -71,7 +74,7 @@ textarea{resize:vertical;line-height:1.6}
 .score-btn.dan-btn{flex-direction:column;gap:0;align-items:center;justify-content:center;padding:8px 2px;margin-bottom:0;text-align:center;position:relative;min-height:52px}
 .dan-n{font-size:15px;font-weight:700;line-height:1.2}
 .dan-cm{font-size:11px;opacity:.85;line-height:1.3}
-.dan-chk{position:absolute;top:2px;right:5px;font-size:12px;color:#E67E22;background:#fff;border-radius:50%;width:16px;height:16px;line-height:16px}
+.dan-chk{position:absolute;top:-9px;right:-9px;font-size:13px;font-weight:700;color:#fff;background:#E67E22;border-radius:50%;width:22px;height:22px;line-height:22px;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.3)}
 @media(max-width:480px){.dan-grid{grid-template-columns:repeat(4,1fr);gap:4px}.dan-n{font-size:14px}}
 </style>
 </head>
@@ -237,13 +240,15 @@ function initApp(){
   // 跳び箱の高さ（文部科学省規格の目安。小さい＝小型、大きい＝大型）。学校の跳び箱と違うときはここを書き換える
   var SMALL_CM=[30,40,50,60,70,80,90,100];
   var LARGE_CM=[35,55,70,85,100,115,125,135];
-  var HEIGHT_STEP=15;   // 基準の高さから15cm上がるごとに高さ点が1点上がる
-  var STRICT={easy:{label:"やさしい",shift:-15,icon:"😊"},normal:{label:"ふつう",shift:0,icon:"🙂"},hard:{label:"きびしい",shift:15,icon:"😤"}};
-  var BENCH_DEFAULT={m:100,f:85};   // 「全国平均の目安」の高さ(cm)。公表データが無いので先生が調整できる仮の値
+  var HEIGHT_STEP=1;   // 基準の段から1段（大きい跳び箱の段にそろえて数える）上がるごとに高さ点が1点上がる
+  var SMALL_EQ=[0.5,1,1.5,2,3,3.5,4.5,5];   // 小さい跳び箱◯段＝大きい跳び箱の何段ぶんか（同じ高さでそろえる）
+  var STRICT={easy:{label:"やさしい",shift:-1,icon:"😊"},normal:{label:"ふつう",shift:0,icon:"🙂"},hard:{label:"きびしい",shift:1,icon:"😤"}};
+  var BENCH_DEFAULT={m:5,f:4};   // 「全国平均の目安」の段（大きい跳び箱）。公表データが無いので先生が調整できる仮の値
   var EVAL_LOCAL=(function(){try{return JSON.parse(localStorage.getItem("tobiEval")||"null");}catch(e){return null;}})();
+  function nearestLargeDan(cm){var best=1,bd=1e9;LARGE_CM.forEach(function(v,i){var dd=Math.abs(v-cm);if(dd<bd){bd=dd;best=i+1;}});return best;}   // 以前cmで保存した基準を段に直す
   function evalCfg(){
     var c=(DB.settings&&DB.settings.evalCfg)||EVAL_LOCAL||{};
-    function num(v,d){var n=Number(v);return(v!==undefined&&v!==null&&v!==""&&isFinite(n))?n:d;}
+    function num(v,d){var n=Number(v);if(!(v!==undefined&&v!==null&&v!==""&&isFinite(n)))return d;return n>8?nearestLargeDan(n):Math.round(clamp(n,1,8));}
     return {mode:STRICT[c.mode]?c.mode:"normal",m:num(c.m,BENCH_DEFAULT.m),f:num(c.f,BENCH_DEFAULT.f)};
   }
   function r1(x){return Math.round(x*10)/10;}
@@ -251,7 +256,9 @@ function initApp(){
   function esc(s){return String(s).replace(/'/g,"\\'");}
   function toHalf(s){return String(s).replace(/[０-９]/g,function(c){return String.fromCharCode(c.charCodeAt(0)-65248);});}
   function boxName(b){return b==="S"?"小さい跳び箱":"大きい跳び箱";}
-  function danLabel(b,dan,cm){return boxName(b)+dan+"段（"+cm+"cm）";}
+  function danLabel(b,dan,cm){return boxName(b)+dan+"段";}
+  function noCm(t){return String(t||"").replace(/（\d+cm）/g,"");}
+  function offToDan(cm){return Math.round(cm/15*2)/2;}   // 以前のcmのおまけを段に直す（15cm＝1段）
   function colorIdx(cm){return cm<=60?1:cm<=85?2:cm<=100?3:cm<=115?4:5;}
   // 以前の5段階ボタンで入力されたデータは、文字から高さを推定する（範囲のときは低いほうで計算）
   function legacyCm(d){
@@ -261,7 +268,19 @@ function initApp(){
   }
   function heightOf(d){if(!d)return null;if(d.ride)return 0;if(d.cm)return d.cm;return legacyCm(d);}
   function isLegacyQ(d){return !!d&&!d.ride&&!d.cm&&!legacyCm(d);}
-  function danShort(d){if(d.ride)return "乗って降りる";if(d.box&&d.dan)return (d.box==="S"?"小":"大")+d.dan+"段 "+d.cm+"cm";return d.label||"";}
+  function boxDanOf(d){
+    if(!d||d.ride)return null;
+    if(d.box&&d.dan&&d.box!=="N")return {box:d.box,dan:d.dan};
+    var m=toHalf(d.label||"").match(/(小さい|大きい)跳び箱(\d)/);
+    return m?{box:m[1]==="小さい"?"S":"L",dan:parseInt(m[2],10)}:null;
+  }
+  function danEq(d){if(!d)return null;if(d.ride)return 0;var bd=boxDanOf(d);if(!bd)return null;return bd.box==="S"?(SMALL_EQ[bd.dan-1]||0):bd.dan;}
+  function danShort(d,compact){
+    if(d.ride)return "乗って降りる";
+    var bd=boxDanOf(d);
+    if(bd)return (bd.box==="S"?"小":"大")+bd.dan+(compact?"":"段");
+    return noCm(d.label||"");
+  }
   // 技の質（自分で考える技・加点技のみ）。以前「_d」に入っていた質のデータも拾う
   function qOf(sc,sk){
     if(!sk.hasQ)return null;
@@ -272,8 +291,8 @@ function initApp(){
   }
   function skillDone(sc,sk){return heightOf(sc[sk.id+"_d"])!=null||sc[sk.id+"_k"]!==undefined||qOf(sc,sk)!=null;}
   function skillOff(sc,sk){
-    var o=sk.off||0;
-    if(sk.cat==="基本技"&&sk.hasQ){var q=qOf(sc,sk);if(q&&q.pts>=4)o+=10;}
+    var o=offToDan(sk.off||0);
+    if(sk.cat==="基本技"&&sk.hasQ){var q=qOf(sc,sk);if(q&&q.pts>=4)o+=offToDan(10);}
     return o;
   }
   function evalStudent(s,sc){
@@ -284,7 +303,7 @@ function initApp(){
     var bestAdj=null,bestSk=null,bestH=null,qs=[],any=false,sumA=0,sumB=0,hN=0;
     skills.forEach(function(sk){if(skillDone(sc,sk))any=true;});
     skills.filter(function(sk){return sk.cat==="基本技";}).forEach(function(sk){
-      var h=heightOf(sc[sk.id+"_d"]);
+      var h=danEq(sc[sk.id+"_d"]);
       if(h!=null){hN++;if(h===0){sumA+=0.5;}else{var a=h+skillOff(sc,sk);sumA+=clamp(3+(a-mu)/HEIGHT_STEP,1,5);if(bestAdj==null||a>bestAdj){bestAdj=a;bestSk=sk;bestH=h;}}}
       var k=sc[sk.id+"_k"];if(k){qs.push(k.pts);sumB+=k.pts;}
     });
@@ -293,7 +312,7 @@ function initApp(){
     var B=sumB/nBasic;   // 基本技の見た目・着地点の平均（やっていない種目は0点）
     var C=0,bonusN=0;
     skills.filter(function(sk){return sk.cat==="加点技";}).forEach(function(sk){
-      var h=heightOf(sc[sk.id+"_d"]),q=qOf(sc,sk);
+      var h=danEq(sc[sk.id+"_d"]),q=qOf(sc,sk);
       if(h==null&&q==null)return;
       bonusN++;
       var c=0.5;
@@ -335,8 +354,8 @@ function initApp(){
     var cfg=evalCfg(),M=STRICT[cfg.mode],mu=ev.mu;
     var skills=SKILLS[stuYear(s)];
     var offs={};
-    skills.filter(function(sk){return sk.cat==="基本技"&&sk.off>0;}).forEach(function(sk){(offs[sk.off]=offs[sk.off]||[]).push(sk.name);});
-    var offTxt=Object.keys(offs).sort(function(a,b){return b-a;}).map(function(k){return '・<b>＋'+k+'cm</b>：'+offs[k].join('・');}).join('<br>');
+    skills.filter(function(sk){return sk.cat==="基本技"&&sk.off>0;}).forEach(function(sk){var kk=offToDan(sk.off);(offs[kk]=offs[kk]||[]).push(sk.name);});
+    var offTxt=Object.keys(offs).sort(function(a,b){return b-a;}).map(function(kk){return '・<b>＋'+kk+'段</b>：'+offs[kk].join('・');}).join('<br>');
     var bonusNames=skills.filter(function(sk){return sk.cat==="加点技";}).map(function(sk){return sk.name;});
     var bonusTotal=bonusNames.length||4;
     function box(color,num,title,max,val,desc,sub){
@@ -349,48 +368,50 @@ function initApp(){
     function chip(pt,txt,bg,bd){
       return '<span style="background:'+bg+';border:1px solid '+bd+';border-radius:8px;padding:3px 10px;font-size:13px;white-space:nowrap"><b>'+pt+'</b>　'+txt+'</span>';
     }
+    function need(thr){return thr>8?'8段でも届かない':('大きい'+Math.max(1,Math.ceil(thr))+'段〜');}
     var hint='';
     if(ev.todo&&ev.todo.length)hint+='<div style="margin-top:10px;background:#fffbe6;border:1px solid #ffe58f;border-radius:8px;padding:7px 12px;font-size:13px;line-height:1.7;color:#7a5c00">🎯 まだやっていない：<b>'+ev.todo.join('・')+'</b>　→　1つで約 <b>+0.7点</b></div>';
     if(ev.noK&&ev.noK.length)hint+='<div style="margin-top:6px;background:#fffbe6;border:1px solid #ffe58f;border-radius:8px;padding:7px 12px;font-size:13px;line-height:1.7;color:#7a5c00">✏️ 見た目・着地が未選択：<b>'+ev.noK.join('・')+'</b></div>';
     var o='#FEF3E8',ob='#f6c89b';
-    var rows=chip('5点',(mu+30)+'cm〜',o,ob)+chip('4点',(mu+15)+'cm〜',o,ob)+chip('3点',mu+'cm〜',o,ob)+chip('2点',(mu-15)+'cm〜',o,ob)
+    var rows=chip('5点',need(mu+2),o,ob)+chip('4点',need(mu+1),o,ob)+chip('3点',need(mu),o,ob)+chip('2点',need(mu-1),o,ob)
       +chip('1点','それ未満',o,ob)+chip('0.5点','乗っておりる','#fef7e0','#f9e0a0')+chip('0点','やってない','#f3f3f3','#ddd');
+    var pairs=[];SMALL_CM.forEach(function(c,i){var j=LARGE_CM.indexOf(c);if(j>=0)pairs.push('小'+(i+1)+'段＝大'+(j+1)+'段');});
     return '<div style="background:#fff;border:1px solid #e8d0c0;border-radius:12px;padding:14px;margin-top:10px;color:#333">'
       +'<div style="font-weight:700;font-size:15px">📏 点数のしくみ（10点満点）</div>'
       +'<div style="font-size:13px;margin:6px 0 10px;line-height:1.7"><b>5点＝全国平均くらい</b>　／　やっていない技は <b>0点</b>！</div>'
       +'<div style="display:flex;flex-wrap:wrap;gap:8px">'
-      +box('#E67E22','①','高さ',5,ev.A,'高い段をとべた？','やった技 '+ev.hN+' / '+ev.nBasic)
+      +box('#E67E22','①','高さ',5,ev.A,'何段とべた？','やった技 '+ev.hN+' / '+ev.nBasic)
       +box('#2563eb','②','見た目・着地',3,ev.B,'きれいに着地できた？','選んだ技 '+ev.qN+' / '+ev.nBasic)
       +box('#1e6b2e','③','ボーナス',2,ev.C,'むずかしい技ができた？','成功 '+ev.bonusN+' / '+bonusTotal)
       +'</div>'
       +'<div style="margin-top:12px;font-size:14px;font-weight:700">① ＋ ② ＋ ③ ＝ <span style="font-size:18px">'+r1(ev.total)+'</span> 点　→　<span style="font-size:18px">'+(ev.level==null?'―':ev.level)+'</span> 段階</div>'
       +lvChips(ev.level)
       +hint
-      +'<div style="margin-top:12px;font-size:13px;font-weight:700">① 高さの点（いちばん高くとべた段）</div>'
+      +'<div style="margin-top:12px;font-size:13px;font-weight:700">① 高さの点（1段ふえるごとに ＋1点）</div>'
       +'<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">'+rows+'</div>'
-      +'<div style="margin-top:6px;font-size:12px;color:#888">小さい跳び箱 1〜8段＝'+SMALL_CM[0]+'〜'+SMALL_CM[7]+'cm　／　大きい跳び箱 1〜8段＝'+LARGE_CM[0]+'〜'+LARGE_CM[7]+'cm</div>'
+      +'<div style="margin-top:6px;font-size:12px;color:#888;line-height:1.7">小さい跳び箱は、同じ高さの大きい跳び箱の段にそろえて数えます'+(pairs.length?'（'+pairs.join('、')+'）':'')+'</div>'
       +'<details style="margin-top:12px;border-top:1px dashed #e8d0c0;padding-top:8px">'
       +'<summary style="cursor:pointer;font-size:13px;font-weight:700;color:#b45309">🔍 くわしく見る</summary>'
       +'<div style="font-size:13px;color:#444;line-height:1.8;margin-top:6px">'
-      +'<b>▶ むずかしい技は高さにおまけ</b><br>'+offTxt+'<br>・自分で考えた技：質が4以上で＋10cm'
-      +'<br><b>▶ ボーナス</b><br>・成功で <b>0.5点</b>　・'+mu+'cm以上で <b>＋0.25</b>　・質が4以上で <b>＋0.25</b><br>（1技で最大1点、合計2点まで）'
+      +'<b>▶ むずかしい技は段におまけ</b><br>'+offTxt+'<br>・自分で考えた技：質が4以上で＋0.5段'
+      +'<br><b>▶ ボーナス</b><br>・成功で <b>0.5点</b>　・大きい'+mu+'段以上で <b>＋0.25</b>　・質が4以上で <b>＋0.25</b><br>（1技で最大1点、合計2点まで）'
       +'</div></details>'
-      +(forTeacher?'<div style="margin-top:10px;font-size:12px;color:#888;border-top:1px solid #eee;padding-top:6px">🔒 先生だけに表示：'+s.gender+'・基準 '+ev.base+'cm・'+M.icon+M.label+'モード</div>':'')
+      +(forTeacher?'<div style="margin-top:10px;font-size:12px;color:#888;border-top:1px solid #eee;padding-top:6px">🔒 先生だけに表示：'+s.gender+'・基準 大きい跳び箱'+ev.base+'段・'+M.icon+M.label+'モード</div>':'')
       +'</div>';
   }
   // 先生用：採点モードと基準の高さの設定
   function renderEvalPanel(){
     var c=evalCfg();
-    function binp(k){return '<input type="number" min="30" max="200" value="'+c[k]+'" onchange="setBench(\''+k+'\',this.value)" style="width:64px;padding:3px 6px;font-size:12px;text-align:center">';}
+    function binp(k){var o='';for(var i=1;i<=8;i++)o+='<option value="'+i+'"'+(Number(c[k])===i?' selected':'')+'>'+i+'段</option>';return '<select onchange="setBench(\''+k+'\',this.value)" style="width:auto;padding:3px 6px;font-size:12px">'+o+'</select>';}
     var modes=['easy','normal','hard'].map(function(k){
       var M=STRICT[k],on=c.mode===k;
       return '<button onclick="setEvalMode(\''+k+'\')" style="padding:5px 12px;font-size:12px;font-weight:700;border-radius:8px;margin-right:4px;'+(on?'background:#E67E22;color:#fff;border-color:#E67E22':'')+'">'+M.icon+' '+M.label+'</button>';
     }).join('');
     return '<div style="background:#fff8f0;border:1px solid #f6c89b;border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:12px;color:#444;line-height:2">'
       +'<b>⚖ 最終評価（10段階）の採点設定</b>　<span style="color:#888">高さ(5)＋見た目・着地(3)＋加点技(2)＝10点満点</span><br>'
-      +'採点モード：'+modes+'<span style="color:#888">ふつう＝基準どおり／やさしい＝基準を15cm下げる／きびしい＝15cm上げる</span><br>'
-      +'基準の高さ（全国平均の目安）：男子 '+binp('m')+' cm　女子 '+binp('f')+' cm'
-      +'<br><span style="color:#888">この高さを跳べると高さ点が3点（全体でおよそ5段階）になります。跳び箱の全国平均は公表されていないため、初期値（男子100cm・女子85cm）は目安です。学校の実態に合わせて変えてください。</span>'
+      +'採点モード：'+modes+'<span style="color:#888">ふつう＝基準どおり／やさしい＝基準を1段下げる／きびしい＝1段上げる</span><br>'
+      +'基準の段（全国平均の目安・大きい跳び箱）：男子 '+binp('m')+'　女子 '+binp('f')
+      +'<br><span style="color:#888">この段を跳べると高さ点が3点（全体でおよそ5段階）になり、1段上がるごとに1点ふえます。小さい跳び箱は同じ高さの大きい跳び箱の段にそろえて数えます。跳び箱の全国平均は公表されていないため、初期値（男子5段・女子4段）は目安です。学校の実態に合わせて変えてください。</span>'
       +'</div>';
   }
   function modeBar(){
@@ -412,7 +433,7 @@ function initApp(){
   window.setEvalMode=function(m){var c=evalCfg();c.mode=m;saveEvalCfg(c);};
   window.setBench=function(k,v){
     var n=Number(v);
-    if(v===""||!isFinite(n)||n<30||n>200){uiAlert("30〜200 の数字（cm）を入力してください");render({keepScroll:true});return;}
+    if(v===""||!isFinite(n)||n<1||n>8){uiAlert("1〜8 の段を選んでください");render({keepScroll:true});return;}
     var c=evalCfg();c[k]=n;saveEvalCfg(c);
   };
 
@@ -572,7 +593,7 @@ function initApp(){
       panel+='<div style="background:#e8f0fe;border:1px solid #c5d8fd;border-radius:8px;padding:8px 12px;margin-bottom:12px;font-size:12px;color:#1a56c4">'
         +'✏️ 教師モード：評価の確認・修正ができます</div>';
       panel+='<div style="background:#FEF3E8;border:1px solid #f6c89b;border-radius:8px;padding:8px 12px;margin-bottom:12px;font-size:12px;color:#b45309">'
-        +gTag+' の基準の高さ（全国平均の目安）：'+ev.base+'cm　採点モード：'+MT.icon+' '+MT.label+'　／　全種目で小さい・大きい跳び箱の1〜8段を選べます</div>';
+        +gTag+' の基準（全国平均の目安）：大きい跳び箱'+ev.base+'段　採点モード：'+MT.icon+' '+MT.label+'　／　全種目で小さい・大きい跳び箱の1〜8段を選べます</div>';
       panel+=skillListHtml('t',skills,sc,sel.gender,S.selId);
       panel+=criteriaHtml(sel,ev,true);
     }
@@ -643,7 +664,7 @@ function initApp(){
         skills.forEach(function(sk){
           var h=heightOf(sc[sk.id+"_d"]);
           var has=skillDone(sc,sk);
-          skillCells+='<td style="text-align:center;padding:4px 6px;font-size:11px;border-right:1px solid #f0ede6;'+(has?'':'color:#ccc')+'">'+(h!=null?(h===0?'乗降':h):(has?'○':'―'))+'</td>';
+          skillCells+='<td style="text-align:center;padding:4px 6px;font-size:11px;border-right:1px solid #f0ede6;'+(has?'':'color:#ccc')+'">'+(h!=null?(h===0?'乗降':danShort(sc[sk.id+"_d"],true)):(has?'○':'―'))+'</td>';
         });
         var tAtt=totalAttempts(s.id,skills);
         function num(v,suf){return '<td style="text-align:center;padding:5px 8px;font-size:12px;border-right:1px solid #f0ede6">'+v+(suf?'<span style="font-size:10px;color:#888">'+suf+'</span>':'')+'</td>';}
@@ -676,7 +697,7 @@ function initApp(){
         +'<div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap">'
         +'<select onchange="setRankingFilter(this.value)" style="width:auto">'+rClsOpts+'</select>'
         +'<span style="font-size:12px;color:#888">'+rList.length+'人</span>'
-        +'<span style="font-size:11px;color:#aaa">　1〜7：基本技　8〜11：加点技　（種目の列は跳べた高さ cm）</span>'
+        +'<span style="font-size:11px;color:#aaa">　1〜7：基本技　8〜11：加点技　（種目の列は跳べた段　大＝大きい跳び箱／小＝小さい跳び箱）</span>'
         +'</div>'
         +renderEvalPanel()
         +renderAttitudePanel()
@@ -746,7 +767,7 @@ function initApp(){
         var hh=("0"+dt.getHours()).slice(-2),mi=("0"+dt.getMinutes()).slice(-2);
         var partLabel=e.part==='d'?'高さ':(e.part==='q'?(sk.qL||'技の質'):sk.l2);
         var who=e.by==='teacher'?'教師が変更':'生徒が入力';
-        var what=(e.part==='d'&&e.cm)?e.label:(e.grade?(e.pts+'点'):(e.part==='d'?e.label:(e.pts+'点')));
+        var what=(e.part==='d'&&e.cm)?noCm(e.label):(e.grade?(e.pts+'点'):(e.part==='d'?noCm(e.label):(e.pts+'点')));
         var tail=e.grade?('<span style="font-weight:700">→ 種目評価 '+e.grade+'（'+e.total+'/8点）</span>'):'';
         h+='<div style="font-size:11px;color:#666;background:#fafafa;border-radius:6px;padding:5px 9px;display:flex;flex-wrap:wrap;gap:6px;align-items:center">'
           +'<span style="font-weight:700;color:#b45309">'+(hi+1)+'回目</span>'
@@ -762,44 +783,45 @@ function initApp(){
     var d=sc[sk.id+"_d"],k=sc[sk.id+"_k"],q=qOf(sc,sk);
     var rl=who==='t'?'未評価に戻す':'未入力に戻す';
     var resetBtn=function(part){return '<button onclick="doReset(\''+who+'\',\''+sk.id+'\',\''+part+'\')" style="font-size:11px;color:#888;border-color:#ddd;background:#f5f5f5;padding:4px 10px;margin-top:6px">↺ '+rl+'</button>';};
-    var H='<div class="score-section"><span class="section-label sl-dan">高さ：跳べた いちばん高い段を選ぶ'
+    var bd=boxDanOf(d),hasD=heightOf(d)!=null;
+    var H='<div class="score-section sel-wrap'+(hasD?' has-sel':'')+'"><span class="section-label sl-dan">高さ：跳べた いちばん高い段を選ぶ'
       +'<span class="'+(gender==="女子"?"tag-f":"tag-m")+'">'+gender+'</span></span>';
     if(sk.cat==="基本技"){
       var ra=!!(d&&d.ride);
       H+='<button class="score-btn sb-k1'+(ra?' active':'')+'" style="margin-top:6px" onclick="doRide(\''+who+'\',\''+sk.id+'\')">'
         +'<div class="pts-circle" style="background:#fef08a;color:#713f12;font-size:11px">0.5</div>'
-        +'<span style="flex:1;font-size:12px">乗って降りる（跳び越せなかった・高さにかかわらず0.5点）</span>'+(ra?'<span style="color:#E67E22">✔</span>':'')+'</button>';
+        +'<span style="flex:1;font-size:12px">乗って降りる（跳び越せなかった・段にかかわらず0.5点）</span>'+(ra?'<span class="sel-badge">✔ えらんだ</span>':'')+'</button>';
     }
     [["S",SMALL_CM],["L",LARGE_CM]].filter(function(g){return !(sk.largeOnly&&g[0]==="S");}).forEach(function(g){
       H+='<div style="font-size:11px;color:#888;margin:6px 0 4px;font-weight:700">'+boxName(g[0])+'</div><div class="dan-grid">';
       g[1].forEach(function(cm,i){
-        var dan=i+1,active=!!(d&&d.box===g[0]&&d.dan===dan);
+        var dan=i+1,active=!!(bd&&bd.box===g[0]&&bd.dan===dan);
         H+='<button class="score-btn dan-btn '+danCls(gender,colorIdx(cm))+(active?' active':'')+'" onclick="doDan(\''+who+'\',\''+sk.id+'\',\''+g[0]+'\','+dan+')">'
-          +'<span class="dan-n">'+dan+'段</span><span class="dan-cm">'+cm+'cm</span>'+(active?'<span class="dan-chk">✔</span>':'')+'</button>';
+          +'<span class="dan-n">'+dan+'段</span>'+(active?'<span class="dan-chk">✔</span>':'')+'</button>';
       });
       H+='</div>';
     });
-    if(d&&!d.box&&heightOf(d)!=null)H+='<div style="font-size:11px;color:#888;margin-top:6px">以前の入力：'+d.label+'（約'+heightOf(d)+'cmとして計算中。上のボタンで選び直せます）</div>';
-    if(heightOf(d)!=null)H+='<div>'+resetBtn('d')+'</div>';
+    if(d&&!d.box&&hasD)H+='<div style="font-size:11px;color:#888;margin-top:6px">以前の入力：'+noCm(d.label)+'（上のボタンで選び直せます）</div>';
+    if(hasD)H+='<div>'+resetBtn('d')+'</div>';
     H+='</div>';
     if(sk.hasQ){
-      H+='<div class="score-section"><span class="section-label sl-dan">'+sk.qL+'（技の質・5段階）</span>';
+      H+='<div class="score-section sel-wrap'+(q?' has-sel':'')+'"><span class="section-label sl-dan">'+sk.qL+'（技の質・5段階）</span>';
       sk.q.forEach(function(item){
         var active=q&&q.pts===item.pts;
         H+='<button class="score-btn '+danCls(gender,item.pts)+(active?' active':'')+'" onclick="doScoreBtn(\''+who+'\',\''+sk.id+'\',\'q\','+item.pts+',\''+esc(item.desc)+'\')">'
           +'<div class="pts-circle" style="'+danCS(gender,item.pts)+'">'+item.pts+'</div>'
-          +'<span style="flex:1;font-size:12px">'+item.desc+'</span>'+(active?'<span style="color:#E67E22">✔</span>':'')+'</button>';
+          +'<span style="flex:1;font-size:12px">'+item.desc+'</span>'+(active?'<span class="sel-badge">✔ えらんだ</span>':'')+'</button>';
       });
       if(q)H+=resetBtn('q');
       H+='</div>';
     }
-    H+='<div class="score-section"><span class="section-label sl-kata">'+sk.l2+'（最大3点）</span>';
+    H+='<div class="score-section sel-wrap'+(k?' has-sel':'')+'"><span class="section-label sl-kata">'+sk.l2+'（最大3点）</span>';
     sk.p2.forEach(function(item){
       var active=k&&k.pts===item.pts;
       var kCls=item.pts===3?"sb-k3":item.pts===2?"sb-k2":"sb-k1";
       H+='<button class="score-btn '+kCls+(active?' active':'')+'" onclick="doScoreBtn(\''+who+'\',\''+sk.id+'\',\'k\','+item.pts+',\''+esc(item.desc)+'\')">'
         +'<div class="pts-circle" style="'+kataCS(item.pts)+'">'+item.pts+'</div>'
-        +'<span style="flex:1;font-size:12px">'+item.desc+'</span>'+(active?'<span style="color:#4A86E8">✔</span>':'')+'</button>';
+        +'<span style="flex:1;font-size:12px">'+item.desc+'</span>'+(active?'<span class="sel-badge">✔ えらんだ</span>':'')+'</button>';
     });
     if(k!==undefined)H+=resetBtn('k');
     H+='</div>';
@@ -892,8 +914,8 @@ function initApp(){
     var sampleSkills=SKILLS[1];
     var cfg=evalCfg();
     var headers=["クラス","出席番号","性別"];
-    sampleSkills.forEach(function(sk,i){headers.push((i+1)+"."+sk.name+"(高さcm)");headers.push((i+1)+".見た目・着地点");headers.push((i+1)+".挑戦回数");});
-    headers.push("高さ点(5点満点)","見た目・着地点(3点満点)","加点技点(2点満点)","合計(10点満点)","最終評価(10段階)","採点モード","基準の高さ(cm)","総挑戦回数","態度点(挑戦回数・学年内で5段階)","基本技7種目挑戦(1点満点)");
+    sampleSkills.forEach(function(sk,i){headers.push((i+1)+"."+sk.name+"(跳べた段)");headers.push((i+1)+".見た目・着地点");headers.push((i+1)+".挑戦回数");});
+    headers.push("高さ点(5点満点)","見た目・着地点(3点満点)","加点技点(2点満点)","合計(10点満点)","最終評価(10段階)","採点モード","基準の段(大きい跳び箱)","総挑戦回数","態度点(挑戦回数・学年内で5段階)","基本技7種目挑戦(1点満点)");
     var rows=[headers];
     classesToExport.forEach(function(cls){
       // 出席番号順に並べ、欠席などで登録・記録が無い番号は空欄の行にして「飛び」を可視化する
@@ -915,7 +937,7 @@ function initApp(){
           skills.forEach(function(sk){
             var h=heightOf(sc[sk.id+"_d"]);
             var k=sc[sk.id+"_k"];
-            row.push(h!=null?(h===0?"乗降":h):"");
+            row.push(h!=null?(h===0?"乗降":danShort(sc[sk.id+"_d"],true)):"");
             row.push(k?k.pts:"");
             row.push(attemptCount(s.id,sk.id));
           });
