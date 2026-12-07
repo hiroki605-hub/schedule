@@ -922,11 +922,9 @@ function initApp(){
   window.downloadCSV=function(){
     var students=getStudents();
     var classesToExport=S.rankingFilterCls==="all"?uniq(students.map(function(s){return s.cls;})):[S.rankingFilterCls];
-    var sampleSkills=SKILLS[1];
     var cfg=evalCfg();
-    var headers=["クラス","出席番号","性別"];
-    sampleSkills.forEach(function(sk,i){headers.push((i+1)+"."+sk.name+"(跳べた段)");headers.push((i+1)+".見た目・着地点");headers.push((i+1)+".挑戦回数");});
-    headers.push("高さ点(5点満点)","見た目・着地点(3点満点)","加点技点(2点満点)","合計(10点満点)","最終評価(10段階)","採点モード","基準の段(大きい跳び箱)","総挑戦回数","態度点(挑戦回数・学年内で5段階)","基本技7種目挑戦(1点満点)","自分で考える技の内容");
+    // 種目ごとの列は出さず、一覧の「まとめ」だけをシンプルに出力する
+    var headers=["クラス","出席番号","性別","高さ(5点満点)","見た目・着地(3点満点)","加点技(2点満点)","合計(10点満点)","最終評価(10段階)","総挑戦回数","態度点(5段階)","基本技7種目挑戦(1点満点)","自分で考える技の内容","採点モード","基準の段(大きい跳び箱)"];
     var rows=[headers];
     classesToExport.forEach(function(cls){
       // 出席番号順に並べ、欠席などで登録・記録が無い番号は空欄の行にして「飛び」を可視化する
@@ -944,16 +942,12 @@ function initApp(){
           var sc=DB.scores[s.id]||{};
           var skills=SKILLS[stuYear(s)];
           var ev=evalStudent(s,sc);
-          var row=[s.cls,s.number,s.gender];
-          skills.forEach(function(sk){
-            var h=heightOf(sc[sk.id+"_d"]);
-            var k=sc[sk.id+"_k"];
-            row.push(h!=null?(h===0?"乗降":danShort(sc[sk.id+"_d"],true)):"");
-            row.push(k?k.pts:"");
-            row.push(attemptCount(s.id,sk.id));
-          });
           var has=ev.level!=null;
-          row.push(has?r1(ev.A):"",has?r1(ev.B):"",has?r1(ev.C):"",has?r1(ev.total):"",has?ev.level:"",STRICT[cfg.mode].label,ev.base,totalAttempts(s.id,skills),attitudePts(s),allDone(sc,skills)?1:0,(function(){var nn=null;skills.forEach(function(sk){if(noteOf(sc,sk))nn=noteOf(sc,sk).text;});return nn||"";})());
+          var myNote="";skills.forEach(function(sk){if(noteOf(sc,sk))myNote=noteOf(sc,sk).text;});
+          var row=[s.cls,s.number,s.gender,
+            has?r1(ev.A):"",has?r1(ev.B):"",has?r1(ev.C):"",has?r1(ev.total):"",has?ev.level:"",
+            totalAttempts(s.id,skills),attitudePts(s),allDone(sc,skills)?1:0,
+            myNote,STRICT[cfg.mode].label,ev.base];
           rows.push(row);
         }else{
           var blankRow=[];
